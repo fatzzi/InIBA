@@ -9,6 +9,7 @@ import '../../features/auth/presentation/screens/signup_screen.dart';
 import '../../features/auth/presentation/screens/verify_otp_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../screens/home_shell.dart';
+import '../../screens/splash_screen.dart';
 import '../../screens/welcome_screen.dart';
 import '../../features/profile/profile_screen.dart';
 
@@ -20,27 +21,31 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.onDispose(auth.dispose);
 
   return GoRouter(
-    initialLocation: '/welcome',
+    // SCRUM-26: start on a splash screen while the saved login is checked,
+    // so the student never sees Welcome flash before the feed.
+    initialLocation: '/splash',
     refreshListenable: auth,
     redirect: (context, state) {
       final a = ref.read(authProvider);
       final loc = state.matchedLocation;
       final isPublic = _publicRoutes.contains(loc);
       if (a.status == AuthStatus.unknown) {
-        return null;
+        return loc == '/splash' ? null : '/splash';
       }
       if (a.status == AuthStatus.unauthenticated) {
+        // FR4 (Deliverable 3): missing or expired JWT -> Welcome Screen.
         return isPublic ? null : '/welcome';
       }
       if (a.needsProfileSetup) {
         return loc == '/profile-setup' ? null : '/profile-setup';
       }
-      if (isPublic || loc == '/profile-setup') {
+      if (isPublic || loc == '/profile-setup' || loc == '/splash') {
         return '/feed';
       }
       return null;
     },
     routes: [
+      GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
       GoRoute(path: '/welcome', builder: (_, _) => const WelcomeScreen()),
       GoRoute(path: '/signup', builder: (_, _) => const SignUpScreen()),
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),

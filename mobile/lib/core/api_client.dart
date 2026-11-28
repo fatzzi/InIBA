@@ -6,9 +6,15 @@ import '../core/storage/secure_storage.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Backend address. Defaults to your own laptop as seen from the Android emulator; override with
-/// `--dart-define=API_BASE_URL=http://<laptop-ip>:8000` for a real phone or a shared/hosted backend.
-const String kBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:8000');
+import '../features/auth/presentation/auth_controller.dart';
+
+/// Backend address. Default works on the Android emulator (10.0.2.2 = your PC).
+/// Other devices: `flutter run --dart-define=API_BASE_URL=http://localhost:8000`
+/// (Windows/Chrome/iOS simulator) or your PC's Wi-Fi IP for a real phone.
+const String kBaseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: 'http://10.0.2.2:8000',
+);
 /// Error from the API, using its standard `{code, message}` body (API doc 1.3).
 class ApiException implements Exception {
   ApiException(this.code, this.message);
@@ -22,11 +28,18 @@ class ApiException implements Exception {
 
 /// Thin JSON client: base URL, bearer token, and the shared error model.
 class ApiClient {
-  ApiClient({required this.baseUrl, this.token, http.Client? httpClient})
-      : _http = httpClient ?? http.Client();
+  ApiClient({
+    required this.baseUrl,
+    this.token,
+    this.onUnauthorized,
+    http.Client? httpClient,
+  }) : _http = httpClient ?? http.Client();
 
   final String baseUrl;
   final String? token;
+
+  /// Called on any 401, e.g. to log the student out when the token expired (SCRUM-26).
+  final void Function()? onUnauthorized;
   final http.Client _http;
 
   Map<String, String> get _headers => {
@@ -89,6 +102,7 @@ class ApiClient {
   }
 
   Map<String, dynamic> _decode(http.Response res) {
+    if (res.statusCode == 401) onUnauthorized?.call();
     Object? body;
     try {
       body = res.body.isEmpty ? null : jsonDecode(res.body);
@@ -120,6 +134,15 @@ class ApiClient {
           options.headers['Authorization'] = 'Bearer $token';
         }
         handler.next(options);
+      },
+      // SCRUM-70: a revoked or expired token gets 401 -> drop it and go to Welcome.
+      // Login/verify/logout return 401 for their own reasons, so they are skipped.
+      onError: (error, handler) {
+        final path = error.requestOptions.path;
+        if (error.response?.statusCode == 401 && !path.startsWith('/auth/')) {
+          ref.read(authProvider.notifier).sessionExpired();
+        }
+        handler.next(error);
       },
     ),
   );

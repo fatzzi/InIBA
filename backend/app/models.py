@@ -43,6 +43,8 @@ class Student(Base):
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     is_suspended: Mapped[bool] = mapped_column(Boolean, default=False)
     streak_count: Mapped[int] = mapped_column(Integer, default=0)  # unused: streak is computed from posts
+    # SCRUM-70: bumped on logout so every JWT issued before it stops working.
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     societies: Mapped[list["Society"]] = relationship(secondary="student_societies", back_populates="members")
@@ -159,6 +161,8 @@ class HighlightPost(Base):
 
     highlight_id: Mapped[int] = mapped_column(ForeignKey("highlights.id", ondelete="CASCADE"), primary_key=True)
     post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    # SCRUM-37: order of posts inside the highlight; position 0 is the cover.
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
 
 
 class SpottedAt(Base):
@@ -181,11 +185,13 @@ class DeviceToken(Base):
 
 
 class MomentWindow(Base):
-    """One row per day: the random time the IBA Moment opens and the 2-minute close."""
+    """One row per student per day: the random time their IBA Moment opens and the 2-minute close."""
 
     __tablename__ = "moment_windows"
+    __table_args__ = (UniqueConstraint("student_id", "day", name="uq_moment_window_student_day"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    day: Mapped[date] = mapped_column(Date, unique=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"))
+    day: Mapped[date] = mapped_column(Date)
     opens_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

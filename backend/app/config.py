@@ -1,5 +1,7 @@
+from datetime import time
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,7 +33,20 @@ class Settings(BaseSettings):
     supabase_url: str = ""  # e.g. https://abcdxyz.supabase.co
     supabase_service_key: str = ""  # service_role key. Secret: .env only, never commit
     supabase_bucket: str = "media"  # must be a *public* bucket
+    # SCRUM-42: the daily IBA Moment opens at a random time between these campus-time (Karachi) hours
+    moment_earliest: time = time(9, 0)
+    moment_latest: time = time(21, 0)
+    moment_duration_seconds: int = 120
 
+    @model_validator(mode="after")
+    def _moment_hours_fit(self) -> "Settings":
+        def seconds(t: time) -> int:
+            return t.hour * 3600 + t.minute * 60 + t.second
+
+        room = seconds(self.moment_latest) - seconds(self.moment_earliest)
+        if self.moment_duration_seconds <= 0 or room < self.moment_duration_seconds:
+            raise ValueError("MOMENT_EARLIEST to MOMENT_LATEST must fit MOMENT_DURATION_SECONDS")
+        return self
 
     def production_problems(self) -> list[str]:
         """Settings that would break or endanger a public deployment. Empty means safe to start."""
