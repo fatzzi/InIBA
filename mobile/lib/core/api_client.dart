@@ -8,7 +8,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/presentation/auth_controller.dart';
 
-const String kBaseUrl = 'http://10.0.2.2:8000';
+/// Backend address. Default works on the Android emulator (10.0.2.2 = your PC).
+/// Other devices: `flutter run --dart-define=API_BASE_URL=http://localhost:8000`
+/// (Windows/Chrome/iOS simulator) or your PC's Wi-Fi IP for a real phone.
+const String kBaseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: 'http://10.0.2.2:8000',
+);
 /// Error from the API, using its standard `{code, message}` body (API doc 1.3).
 class ApiException implements Exception {
   ApiException(this.code, this.message);
@@ -21,18 +27,33 @@ class ApiException implements Exception {
 }
 
 /// Thin JSON client: base URL, bearer token, and the shared error model.
+///
+/// The token is [token] when given (dev: `--dart-define=DEV_TOKEN=...`), otherwise the JWT that
+/// login saved in secure storage, read on every request so a fresh login is picked up at once.
 class ApiClient {
-  ApiClient({required this.baseUrl, this.token, http.Client? httpClient})
-      : _http = httpClient ?? http.Client();
+  ApiClient({required this.baseUrl, this.token, http.Client? httpClient, Future<String?> Function()? readToken})
+      : _http = httpClient ?? http.Client(),
+        _readToken = readToken ?? TokenStorage().read;
 
   final String baseUrl;
   final String? token;
   final http.Client _http;
+  final Future<String?> Function() _readToken;
 
-  Map<String, String> get _headers => {
-        'Accept': 'application/json',
-        if (token != null && token!.isNotEmpty) 'Authorization': 'Bearer $token',
-      };
+  Future<Map<String, String>> _headers() async {
+    var bearer = token;
+    if (bearer == null || bearer.isEmpty) {
+      try {
+        bearer = await _readToken();
+      } catch (_) {
+        bearer = null; // no secure storage (tests, desktop without keychain): send no token
+      }
+    }
+    return {
+      'Accept': 'application/json',
+      if (bearer != null && bearer.isNotEmpty) 'Authorization': 'Bearer $bearer',
+    };
+  }
 
   Uri uri(String path, [Map<String, Object?> query = const {}]) {
     final base = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
@@ -46,7 +67,7 @@ class ApiClient {
   Future<Map<String, dynamic>> getJson(String path, {Map<String, Object?> query = const {}}) async {
     final http.Response res;
     try {
-      res = await _http.get(uri(path, query), headers: _headers);
+      res = await _http.get(uri(path, query), headers: await _headers());
     } on Exception {
       throw ApiException(0, 'Could not reach the server. Check your connection.');
     }
@@ -56,7 +77,7 @@ class ApiClient {
   /// Send a JSON body with [method] (e.g. PATCH).
   Future<Map<String, dynamic>> sendJson(String method, String path, Map<String, Object?> body) async {
     final req = http.Request(method, uri(path))
-      ..headers.addAll(_headers)
+      ..headers.addAll(await _headers())
       ..headers['Content-Type'] = 'application/json'
       ..body = jsonEncode(body);
     return _send(req);
@@ -70,7 +91,7 @@ class ApiClient {
     Map<String, (String, Uint8List)> files = const {},
   }) async {
     final req = http.MultipartRequest(method, uri(path))
-      ..headers.addAll(_headers)
+      ..headers.addAll(await _headers())
       ..fields.addAll(fields);
     for (final f in files.entries) {
       req.files.add(http.MultipartFile.fromBytes(f.key, f.value.$2, filename: f.value.$1));
