@@ -81,6 +81,18 @@ class VerifyOtpRequest(CamelModel):
         return _normalise_iba_email(value)
 
 
+class LoginRequest(CamelModel):
+    """POST /auth/login (API doc 2.4). No domain check here: a wrong email is just a 401."""
+
+    email: str = Field(min_length=1, max_length=254)
+    password: str = Field(min_length=1, max_length=200)
+
+    @field_validator("email")
+    @classmethod
+    def normalise(cls, value: str) -> str:
+        return value.strip().lower()
+
+
 class StudentSummary(CamelModel):
     student_id: int
     name: str | None

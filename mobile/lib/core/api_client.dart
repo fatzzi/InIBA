@@ -8,7 +8,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/presentation/auth_controller.dart';
 
-const String kBaseUrl = 'http://10.0.2.2:8000';
+/// Backend address. Default works on the Android emulator (10.0.2.2 = your PC).
+/// Other devices: `flutter run --dart-define=API_BASE_URL=http://localhost:8000`
+/// (Windows/Chrome/iOS simulator) or your PC's Wi-Fi IP for a real phone.
+const String kBaseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: 'http://10.0.2.2:8000',
+);
 /// Error from the API, using its standard `{code, message}` body (API doc 1.3).
 class ApiException implements Exception {
   ApiException(this.code, this.message);

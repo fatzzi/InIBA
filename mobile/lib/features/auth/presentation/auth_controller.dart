@@ -58,10 +58,14 @@ class AuthController extends Notifier<AuthState> {
 
   void clearError() => state = state.copyWith(clearError: true);
 
-  Future<bool> register(String email, String password) async {
+  Future<bool> register({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      await _repo.register(email, password);
+      await _repo.register(name: name, email: email, password: password);
       state = state.copyWith(isLoading: false);
       return true;
     } on AuthException catch (e) {
@@ -104,17 +108,23 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  Future<void> login(String email, String password) async {
+  /// 1.6. Returns null on success (the router then opens the feed, or Profile
+  /// Setup if batch/department are still empty), otherwise the error.
+  Future<AuthException?> login(String email, String password) async {
+    if (state.isLoading) return null;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final token = await _repo.login(email, password);
-      await _tokens.save(token);
+      final result = await _repo.login(email, password);
+      await _tokens.save(result.token);
       state = state.copyWith(
         isLoading: false,
         status: AuthStatus.authenticated,
+        needsProfileSetup: result.needsProfileSetup,
       );
+      return null;
     } on AuthException catch (e) {
       state = state.copyWith(isLoading: false, error: e.message);
+      return e;
     }
   }
 
