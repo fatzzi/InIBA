@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from_email: str = "no-reply@iniba.local"
     smtp_use_tls: bool = True
+    # Brevo HTTP API (preferred over SMTP when set). SMTP_FROM_EMAIL must be a verified sender in Brevo.
+    brevo_api_key: str = ""
+    email_from_name: str = "InIBA"
     otp_resend_cooldown_seconds: int = 60
     # SCRUM-42: the daily IBA Moment opens at a random time between these campus-time (Karachi) hours
     moment_earliest: time = time(9, 0)

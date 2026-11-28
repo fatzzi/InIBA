@@ -1,4 +1,6 @@
+import json
 import smtplib
+import urllib.error
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -25,7 +27,21 @@ SMTP_SETTINGS = SimpleNamespace(
     smtp_from_email="no-reply@test",
     smtp_use_tls=True,
     otp_expire_minutes=10,
+    brevo_api_key="",
+    email_from_name="InIBA",
 )
+
+BREVO_SETTINGS = SimpleNamespace(**{**vars(SMTP_SETTINGS), "brevo_api_key": "xkeysib-test", "smtp_host": ""})
+
+
+class _Ok:
+    status = 201
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
 
 
 def test_send_otp_email_uses_smtp():
@@ -36,6 +52,40 @@ def test_send_otp_email_uses_smtp():
     server.login.assert_called_once_with("user", "pw")
     server.send_message.assert_called_once()
     assert "123456" in server.send_message.call_args.args[0].get_content()
+
+
+def test_send_otp_email_uses_brevo_api_when_key_set():
+    with patch("app.otp.get_settings", return_value=BREVO_SETTINGS), patch(
+        "app.otp.urllib.request.urlopen", return_value=_Ok()
+    ) as urlopen:
+        send_otp_email("a@khi.iba.edu.pk", "123456")
+    request = urlopen.call_args.args[0]
+    assert request.full_url == "https://api.brevo.com/v3/smtp/email"
+    assert request.get_header("Api-key") == "xkeysib-test"
+    body = json.loads(request.data)
+    assert body["to"] == [{"email": "a@khi.iba.edu.pk"}]
+    assert body["sender"] == {"name": "InIBA", "email": "no-reply@test"}
+    assert "123456" in body["textContent"]
+    assert urlopen.call_args.kwargs["timeout"] < 10  # answer before the app gives up
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        urllib.error.HTTPError("https://api.brevo.com/v3/smtp/email", 401, "Unauthorized", {}, None),
+        urllib.error.URLError("no network"),
+        TimeoutError("slow"),
+    ],
+)
+def test_brevo_failure_returns_503_without_leaking_details(error):
+    with (
+        patch("app.otp.get_settings", return_value=BREVO_SETTINGS),
+        patch("app.otp.urllib.request.urlopen", side_effect=error),
+    ):
+        with pytest.raises(HTTPException) as err:
+            send_otp_email("a@khi.iba.edu.pk", "123456")
+    assert err.value.status_code == 503
+    assert "xkeysib" not in err.value.detail
 
 
 def test_send_otp_email_prints_when_no_smtp_host(capsys):
@@ -87,4 +137,4 @@ def test_resend_after_cooldown_rotates_code(client, db_session):
     sender.assert_called_once()
 
     rows = db_session.scalars(select(OtpCode)).all()
-    assert len(rows) == 1 and rows[0].code_hash != old_hash
+    assert len(rows) == 1 and rows[0].code_hash != old_hash
