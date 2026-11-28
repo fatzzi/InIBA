@@ -195,3 +195,4 @@ class MomentWindow(Base):
     day: Mapped[date] = mapped_column(Date)
     opens_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)

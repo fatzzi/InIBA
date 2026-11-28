@@ -15,9 +15,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.models import MomentWindow, Post, Student
+from app.models import MomentWindow, DeviceToken, Post, Student
 from app.schemas.moments import MomentStatus
 from app.services.profile import CAMPUS_TZ
+from app.services.push import send_moment_push
 
 
 def utc_now() -> datetime:
@@ -109,3 +110,36 @@ def require_moment_allowed(db: Session, student: Student, now: datetime) -> None
         return
     db.rollback()
     raise refusal
+def notify_due_moments(db: Session, now: datetime) -> int:
+    """Create today's window for students and notify once when a window opens."""
+    now_utc = _as_utc(now)
+    students = db.scalars(
+        select(Student).where(Student.is_verified.is_(True), Student.is_suspended.is_(False))
+    ).all()
+
+    sent_count = 0
+    for student in students:
+        window = window_for_today(db, student, now_utc)
+        opens_at = _as_utc(window.opens_at)
+        closes_at = _as_utc(window.closes_at)
+
+        if opens_at <= now_utc < closes_at and window.notified_at is None:
+            device_rows = db.scalars(
+                select(DeviceToken).where(DeviceToken.student_id == student.id)
+            ).all()
+            tokens = [row.token for row in device_rows]
+            invalid_tokens = send_moment_push(
+                student_id=student.id,
+                tokens=tokens,
+                closes_at=closes_at,
+            )
+            if invalid_tokens:
+                for row in device_rows:
+                    if row.token in invalid_tokens:
+                        db.delete(row)
+
+            window.notified_at = now_utc
+            db.commit()
+            sent_count += 1
+
+    return sent_count
