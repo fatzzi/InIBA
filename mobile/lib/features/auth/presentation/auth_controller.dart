@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -202,22 +203,32 @@ class AuthController extends Notifier<AuthState> {
     );
   }
 
+  /// SCRUM-77: saves Profile Setup (1.7) on the server when the student taps
+  /// Continue. On success the router opens the feed, and the profile/edit
+  /// screens show these details, so they never have to be typed again.
+  /// On failure nothing on the screen is cleared.
   Future<bool> completeProfile({
-    required String fullName,
     required String batch,
     required String department,
-    String? societies,
-    required String photoPath,
+    required List<String> societies,
+    Uint8List? photoJpeg,
   }) async {
+    if (state.isLoading) return false;
+    final id = state.studentId;
+    if (id == null) {
+      state = state.copyWith(error: 'Please log in again.');
+      return false;
+    }
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       await _repo.saveProfile(
-        fullName: fullName,
+        studentId: id,
         batch: batch,
         department: department,
         societies: societies,
-        photoPath: photoPath,
+        photoJpeg: photoJpeg,
       );
+      ref.invalidate(profileControllerProvider); // profile shows the new details
       state = state.copyWith(isLoading: false, needsProfileSetup: false);
       return true;
     } on AuthException catch (e) {

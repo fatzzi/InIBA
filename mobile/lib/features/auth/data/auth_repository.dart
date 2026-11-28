@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -250,27 +253,51 @@ class AuthRepository {
     }
   }
 
-  /// PUT /profile (1.7). Multipart so the photo can be sent. Adjust to backend.
+  /// SCRUM-77: PATCH /profile/{id} (API doc 3.3) when the student taps
+  /// Continue on Profile Setup (1.7). Multipart, so the photo goes in the same
+  /// request; `societies` is sent as a JSON array, which the backend accepts.
   Future<void> saveProfile({
-    required String fullName,
+    required int studentId,
     required String batch,
     required String department,
-    String? societies,
-    required String photoPath,
+    required List<String> societies,
+    Uint8List? photoJpeg,
   }) async {
     try {
       final form = FormData.fromMap({
-        'fullName': fullName,
-        'batch': batch,
-        'department': department,
-        if (societies != null && societies.isNotEmpty) 'societies': societies,
-        'photo': await MultipartFile.fromFile(photoPath),
+        'batch': batch.trim(),
+        'department': department.trim(),
+        'societies': jsonEncode(societies),
+        if (photoJpeg != null)
+          'profilePhoto': MultipartFile.fromBytes(
+            photoJpeg,
+            filename: 'profile.jpg',
+          ),
       });
-      await _dio.put('/profile', data: form);
+      await _dio.patch('/profile/$studentId', data: form);
     } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == null) {
+        throw AuthException(
+          'No connection. Your details are still here, tap Continue to try again.',
+        );
+      }
+      if (code == 401) {
+        throw AuthException(
+          'Your session has expired. Please log in again.',
+          statusCode: code,
+        );
+      }
+      if (code == 400) {
+        // e.g. "Profile photo must be at least 400x400 pixels", "Unknown society: X"
+        throw AuthException(
+          _cleanValidation(_serverMessage(e)) ?? 'Please check your details.',
+          statusCode: code,
+        );
+      }
       throw AuthException(
-        'Could not save profile. Try again.',
-        statusCode: e.response?.statusCode,
+        'Could not save your profile. Try again.',
+        statusCode: code,
       );
     }
   }
