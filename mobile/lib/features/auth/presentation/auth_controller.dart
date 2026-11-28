@@ -58,10 +58,14 @@ class AuthController extends Notifier<AuthState> {
 
   void clearError() => state = state.copyWith(clearError: true);
 
-  Future<bool> register(String email, String password) async {
+  Future<bool> register({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      await _repo.register(email, password);
+      await _repo.register(name: name, email: email, password: password);
       state = state.copyWith(isLoading: false);
       return true;
     } on AuthException catch (e) {
@@ -70,17 +74,19 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  /// Returns the HTTP status on failure (e.g. 429) or null on success.
+  /// SCRUM-25. Returns the HTTP status on failure (e.g. 429) or null on success.
+  /// On success the router sends the student to Profile Setup (first time) or
+  /// the Main Feed (profile already filled in).
   Future<int?> verifyOtp(String email, String code) async {
+    if (state.isLoading) return null;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final token = await _repo.verifyOtp(email, code);
-      await _tokens.save(token);
-      // First login after verifying -> profile setup (1.7)
+      final result = await _repo.verifyOtp(email, code);
+      await _tokens.save(result.token);
       state = state.copyWith(
         isLoading: false,
         status: AuthStatus.authenticated,
-        needsProfileSetup: true,
+        needsProfileSetup: result.needsProfileSetup,
       );
       return null;
     } on AuthException catch (e) {
@@ -89,26 +95,36 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  Future<void> resendOtp(String email) async {
+  /// SCRUM-25. Returns null when a new code was sent, otherwise the error
+  /// (its retryAfterSeconds tells the screen how long to count down).
+  Future<AuthException?> resendOtp(String email) async {
     state = state.copyWith(clearError: true);
     try {
       await _repo.resendOtp(email);
+      return null;
     } on AuthException catch (e) {
       state = state.copyWith(error: e.message);
+      return e;
     }
   }
 
-  Future<void> login(String email, String password) async {
+  /// 1.6. Returns null on success (the router then opens the feed, or Profile
+  /// Setup if batch/department are still empty), otherwise the error.
+  Future<AuthException?> login(String email, String password) async {
+    if (state.isLoading) return null;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final token = await _repo.login(email, password);
-      await _tokens.save(token);
+      final result = await _repo.login(email, password);
+      await _tokens.save(result.token);
       state = state.copyWith(
         isLoading: false,
         status: AuthStatus.authenticated,
+        needsProfileSetup: result.needsProfileSetup,
       );
+      return null;
     } on AuthException catch (e) {
       state = state.copyWith(isLoading: false, error: e.message);
+      return e;
     }
   }
 
