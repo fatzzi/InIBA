@@ -211,6 +211,29 @@ class AuthRepository {
     }
   }
 
+  /// SCRUM-26 launch check: GET /profile/{id} with the stored token.
+  /// Confirms the token still works (not revoked) and tells whether Profile
+  /// Setup is still needed. Throws AuthException with 401/403/404, or without
+  /// a status when the server can't be reached.
+  Future<bool> profileNeedsSetup(int studentId) async {
+    try {
+      final res = await _dio.get(
+        '/profile/$studentId',
+        queryParameters: {'limit': 1},
+      );
+      final data = res.data;
+      if (data is! Map) return false;
+      bool blank(Object? v) => v == null || '$v'.isEmpty;
+      return blank(data['batch']) || blank(data['department']);
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      throw AuthException(
+        _serverMessage(e) ?? 'Could not reach the server.',
+        statusCode: code,
+      );
+    }
+  }
+
   /// POST /auth/logout (1.8, SCRUM-70). Revokes the JWT on the server so a copied token
   /// stops working. Best effort: if the phone is offline we still log out locally.
   Future<void> logout() async {
