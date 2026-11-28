@@ -10,10 +10,13 @@ import '../widgets/error_text.dart';
 
 /// Wireframe 1.7 - first login profile setup (SCRUM-24 screen, SCRUM-77 saving).
 ///
-/// Tapping Continue sends photo, batch, department and societies to
-/// PATCH /profile/{id}. On success the router opens the Main Feed; on failure
-/// the error is shown and everything typed stays on screen to try again.
-/// (Full name is asked on Sign Up, because the backend needs it there.)
+/// API doc 2.2: after verifying, the student sets batch, department and
+/// societies with PATCH /profile/{id}. FR11: batch and department are
+/// required, societies optional. FR10: a profile photo is cropped to 1:1 at
+/// upload (min 400x400 px); it is optional here and can be added later in
+/// Edit Profile. Name is not asked here: API doc 2.1 collects it at Sign Up.
+/// On success the router opens the Main Feed; on failure the error is shown
+/// and everything entered stays on screen to try again.
 class ProfileSetupScreen extends ConsumerStatefulWidget {
   const ProfileSetupScreen({super.key});
   @override
@@ -25,8 +28,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
   final _batch = TextEditingController();
   final _dept = TextEditingController();
   final _societies = <String>{};
-  Uint8List? _photo;
-  String? _photoError;
+  Uint8List? _photo; // optional, already cropped 1:1
 
   @override
   void dispose() {
@@ -41,16 +43,11 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
     if (picked == null || !mounted) return;
     final cropped = await ref.read(photoCropperProvider)(context, picked);
     if (cropped == null || !mounted) return;
-    setState(() {
-      _photo = cropped;
-      _photoError = null;
-    });
+    setState(() => _photo = cropped);
   }
 
   Future<void> _submit() async {
-    final formOk = _formKey.currentState!.validate();
-    setState(() => _photoError = _photo == null ? 'Please add a photo.' : null);
-    if (!formOk || _photo == null) return;
+    if (!_formKey.currentState!.validate()) return;
 
     await ref.read(authProvider.notifier).completeProfile(
           batch: _batch.text.trim(),
@@ -123,11 +120,12 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                           child: TextButton(
                             onPressed: auth.isLoading ? null : _pickPhoto,
                             child: Text(
-                              _photo == null ? 'Add photo' : 'Change photo',
+                              _photo == null
+                                  ? 'Add photo (optional)'
+                                  : 'Change photo',
                             ),
                           ),
                         ),
-                        Center(child: ErrorText(_photoError)),
                         const SizedBox(height: 12),
                         TextFormField(
                           key: const Key('setup-batch'),

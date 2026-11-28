@@ -15,7 +15,14 @@ import 'package:iniba/features/profile/photo_crop.dart';
 
 import 'helpers/fake_jwt.dart';
 
-final photo = Uint8List.fromList([1, 2, 3]);
+/// A real 1x1 PNG: the screen shows the photo, so it must be decodable.
+final photo = Uint8List.fromList(const [
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, //
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+  0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0,
+  0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99, 0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+  0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+]);
 final nextYear = '${DateTime.now().year + 1}';
 
 class FakeTokenStorage extends TokenStorage {
@@ -59,14 +66,17 @@ class FakeAuthRepository extends AuthRepository {
   }
 }
 
-Future<(ProviderContainer, FakeAuthRepository)> pumpSetup(WidgetTester tester) async {
+Future<(ProviderContainer, FakeAuthRepository)> pumpSetup(
+  WidgetTester tester, {
+  Future<Uint8List?> Function(BuildContext, Uint8List)? cropper,
+}) async {
   final repo = FakeAuthRepository();
   final container = ProviderContainer(
     overrides: [
       tokenStorageProvider.overrideWithValue(FakeTokenStorage(fakeJwt(studentId: 12))),
       authRepositoryProvider.overrideWithValue(repo),
       photoPickerProvider.overrideWithValue(() async => photo),
-      photoCropperProvider.overrideWithValue((_, bytes) async => bytes),
+      photoCropperProvider.overrideWithValue(cropper ?? (_, bytes) async => bytes),
     ],
   );
   addTearDown(container.dispose);
@@ -116,25 +126,51 @@ void main() {
     expect(container.read(authProvider).needsProfileSetup, isFalse);
   });
 
-  testWidgets('nothing is sent until the required fields are filled', (tester) async {
+  testWidgets('nothing is sent until batch and department are filled (FR11)', (tester) async {
     final (container, repo) = await pumpSetup(tester);
 
     await tapContinue(tester);
 
     expect(repo.saved, isEmpty);
-    expect(find.text('Please add a photo.'), findsOneWidget);
     expect(find.text('Required.'), findsNWidgets(2));
     expect(container.read(authProvider).needsProfileSetup, isTrue);
   });
 
-  testWidgets('a photo is required', (tester) async {
-    final (_, repo) = await pumpSetup(tester);
+  testWidgets('a photo is optional (API doc 2.2)', (tester) async {
+    final (container, repo) = await pumpSetup(tester);
 
     await fillIn(tester, withPhoto: false);
     await tapContinue(tester);
 
-    expect(repo.saved, isEmpty);
-    expect(find.text('Please add a photo.'), findsOneWidget);
+    expect(repo.saved, hasLength(1));
+    expect(repo.saved.single.photo, isNull);
+    expect(container.read(authProvider).needsProfileSetup, isFalse);
+  });
+
+  testWidgets('any photo can be used: it goes through the 1:1 cropper (FR10)', (tester) async {
+    var cropperOpened = 0;
+    final (_, repo) = await pumpSetup(
+      tester,
+      cropper: (_, bytes) async {
+        cropperOpened++;
+        return bytes;
+      },
+    );
+
+    await fillIn(tester);
+    await tapContinue(tester);
+
+    expect(cropperOpened, 1);
+    expect(repo.saved.single.photo, photo);
+  });
+
+  testWidgets('closing the cropper without choosing keeps no photo', (tester) async {
+    final (_, repo) = await pumpSetup(tester, cropper: (_, _) async => null);
+
+    await fillIn(tester);
+    await tapContinue(tester);
+
+    expect(repo.saved.single.photo, isNull);
   });
 
   testWidgets('a bad batch year is caught before sending', (tester) async {
