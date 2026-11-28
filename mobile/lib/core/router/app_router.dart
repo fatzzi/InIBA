@@ -33,9 +33,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         return loc == '/splash' ? null : '/splash';
       }
       if (a.status == AuthStatus.unauthenticated) {
-        if (isPublic) return null;
-        // Expired/revoked token -> Log In; no token or logged out -> Welcome.
-        return a.sessionExpired ? '/login' : '/welcome';
+        // FR4 (Deliverable 3): missing or expired JWT -> Welcome Screen.
+        return isPublic ? null : '/welcome';
       }
       if (a.needsProfileSetup) {
         return loc == '/profile-setup' ? null : '/profile-setup';

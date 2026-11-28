@@ -1,7 +1,8 @@
 // SCRUM-26: As a student, I want the app to remember my login securely when I
 // reopen it, so that I don't have to sign in every time.
 //
-// Acceptance: relaunch keeps the session; expired token routes to login.
+// FR4 (Deliverable 3): valid JWT skips login and goes to the Main Feed; a
+// missing or expired JWT goes to the Welcome Screen.
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -212,7 +213,7 @@ void main() {
       await c.read(authProvider.notifier).sessionExpired();
 
       expect(tokens.token, isNull);
-      expect(c.read(authProvider).sessionExpired, isTrue); // -> Log In
+      expect(c.read(authProvider).sessionExpired, isTrue); // -> Welcome, message on Log In
     });
   });
 
@@ -245,12 +246,16 @@ void main() {
       expect(find.byType(ProfileSetupScreen), findsOneWidget);
     });
 
-    testWidgets('expired token -> Log In with a message', (tester) async {
+    testWidgets('expired token -> Welcome (FR4), Log In then explains why', (tester) async {
       await open(
         tester,
         FakeTokenStorage(fakeJwt(expiresIn: const Duration(hours: -1))),
         FakeAuthRepository(),
       );
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+
+      await tester.tap(find.text('Log In'));
+      await tester.pumpAndSettle();
       expect(find.byType(LoginScreen), findsOneWidget);
       expect(find.text('Your session has expired. Please log in again.'), findsOneWidget);
     });
