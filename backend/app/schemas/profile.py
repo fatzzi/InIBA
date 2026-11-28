@@ -64,3 +64,14 @@ class ProfileUpdate(_Camel):
     @classmethod
     def _dedupe(cls, v: list[str] | None) -> list[str] | None:
         return None if v is None else list(dict.fromkeys(v))
+
+
+class StudentSearchOut(_Camel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, from_attributes=True)
+
+    student_id: int
+    name: str | None = None
+    batch: str | None = None
+    department: str | None = None
+    profile_photo: str | None = None
+    mood_sticker: str | None = None
