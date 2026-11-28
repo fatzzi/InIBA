@@ -31,7 +31,8 @@ class AuthState {
   final int? studentId;
 
   /// True when the student was signed out because the token expired or was
-  /// revoked. The router then opens Log In instead of Welcome.
+  /// revoked (the router still opens Welcome, per FR4; the Log In screen then
+  /// shows "Your session has expired").
   final bool sessionExpired;
 
   AuthState copyWith({
@@ -64,10 +65,11 @@ class AuthController extends Notifier<AuthState> {
     return const AuthState();
   }
 
-  /// SCRUM-26: on launch, read the JWT from secure storage.
-  /// - none                  -> Welcome
-  /// - unreadable or expired -> deleted, Log In ("session expired")
-  /// - still valid           -> Main Feed (or Profile Setup if unfinished)
+  /// SCRUM-26 / FR4 (Deliverable 3): on launch, read the JWT from secure storage.
+  /// - missing                -> Welcome
+  /// - unreadable or expired  -> deleted, Welcome ("session expired" on Log In)
+  /// - valid                  -> Main Feed, skipping login (Profile Setup if
+  ///                             batch/department were never saved, API doc 2.2)
   /// The server is asked once, to catch a token revoked by logging out on
   /// another device. If the phone is offline, the token is trusted.
   Future<void> _restoreSession() async {
@@ -242,7 +244,7 @@ class AuthController extends Notifier<AuthState> {
 
   /// Used when the server says the token is no longer valid (401), e.g. it
   /// expired or was revoked by logging out on another device. No server call.
-  /// The router then opens Log In (SCRUM-26: "expired token routes to login").
+  /// FR4: "the server rejects expired or tampered sessions" -> Welcome.
   Future<void> sessionExpired() async {
     if (state.status != AuthStatus.authenticated) return;
     await _endSession(
