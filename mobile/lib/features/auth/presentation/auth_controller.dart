@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/auth/jwt_claims.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../../profile/profile_providers.dart';
 import '../data/auth_repository.dart';
@@ -12,11 +15,24 @@ class AuthState {
     this.isLoading = false,
     this.error,
     this.needsProfileSetup = false,
+    this.token,
+    this.studentId,
+    this.sessionExpired = false,
   });
   final AuthStatus status;
   final bool isLoading;
   final String? error;
   final bool needsProfileSetup;
+
+  /// The JWT in use (SCRUM-26). Every API call sends it as `Bearer`.
+  final String? token;
+
+  /// The logged-in student (from the login/verify response or the JWT's `sub`).
+  final int? studentId;
+
+  /// True when the student was signed out because the token expired or was
+  /// revoked. The router then opens Log In instead of Welcome.
+  final bool sessionExpired;
 
   AuthState copyWith({
     AuthStatus? status,
@@ -29,6 +45,9 @@ class AuthState {
     isLoading: isLoading ?? this.isLoading,
     error: clearError ? null : (error ?? this.error),
     needsProfileSetup: needsProfileSetup ?? this.needsProfileSetup,
+    token: token,
+    studentId: studentId,
+    sessionExpired: sessionExpired,
   );
 }
 
@@ -36,12 +55,21 @@ class AuthController extends Notifier<AuthState> {
   AuthRepository get _repo => ref.read(authRepositoryProvider);
   TokenStorage get _tokens => ref.read(tokenStorageProvider);
 
+  /// How long the launch check waits for the server before trusting the token.
+  static const launchCheckTimeout = Duration(seconds: 8);
+
   @override
   AuthState build() {
     _restoreSession();
     return const AuthState();
   }
 
+  /// SCRUM-26: on launch, read the JWT from secure storage.
+  /// - none                  -> Welcome
+  /// - unreadable or expired -> deleted, Log In ("session expired")
+  /// - still valid           -> Main Feed (or Profile Setup if unfinished)
+  /// The server is asked once, to catch a token revoked by logging out on
+  /// another device. If the phone is offline, the token is trusted.
   Future<void> _restoreSession() async {
     String? token;
     try {
@@ -49,10 +77,50 @@ class AuthController extends Notifier<AuthState> {
     } catch (_) {
       token = null; // storage unavailable (e.g. in tests)
     }
-    state = state.copyWith(
-      status: token != null
-          ? AuthStatus.authenticated
-          : AuthStatus.unauthenticated,
+    if (token == null || token.isEmpty) {
+      state = const AuthState(status: AuthStatus.unauthenticated);
+      return;
+    }
+
+    final claims = JwtClaims.tryParse(token);
+    if (claims == null || claims.isExpired()) {
+      await _clearStoredToken();
+      state = const AuthState(
+        status: AuthStatus.unauthenticated,
+        sessionExpired: true,
+        error: 'Your session has expired. Please log in again.',
+      );
+      return;
+    }
+
+    var needsSetup = false;
+    try {
+      needsSetup = await _repo
+          .profileNeedsSetup(claims.studentId)
+          .timeout(launchCheckTimeout);
+    } on AuthException catch (e) {
+      if (e.statusCode == 401 || e.statusCode == 403 || e.statusCode == 404) {
+        // 401 revoked/expired, 403 suspended, 404 account deleted.
+        await _clearStoredToken();
+        state = AuthState(
+          status: AuthStatus.unauthenticated,
+          sessionExpired: true,
+          error: e.statusCode == 403
+              ? e.message
+              : 'Your session has expired. Please log in again.',
+        );
+        return;
+      }
+      // Network or server trouble: keep the student logged in.
+    } on TimeoutException {
+      // Slow network: keep the student logged in.
+    }
+
+    state = AuthState(
+      status: AuthStatus.authenticated,
+      needsProfileSetup: needsSetup,
+      token: token,
+      studentId: claims.studentId,
     );
   }
 
@@ -82,12 +150,7 @@ class AuthController extends Notifier<AuthState> {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final result = await _repo.verifyOtp(email, code);
-      await _tokens.save(result.token);
-      state = state.copyWith(
-        isLoading: false,
-        status: AuthStatus.authenticated,
-        needsProfileSetup: result.needsProfileSetup,
-      );
+      await _startSession(result);
       return null;
     } on AuthException catch (e) {
       state = state.copyWith(isLoading: false, error: e.message);
@@ -115,17 +178,26 @@ class AuthController extends Notifier<AuthState> {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final result = await _repo.login(email, password);
-      await _tokens.save(result.token);
-      state = state.copyWith(
-        isLoading: false,
-        status: AuthStatus.authenticated,
-        needsProfileSetup: result.needsProfileSetup,
-      );
+      await _startSession(result);
       return null;
     } on AuthException catch (e) {
       state = state.copyWith(isLoading: false, error: e.message);
       return e;
     }
+  }
+
+  /// SCRUM-26: keep the JWT in secure storage (Keychain / Android Keystore),
+  /// never in plain preferences, so the next launch can restore the session.
+  Future<void> _startSession(AuthResult result) async {
+    await _tokens.save(result.token);
+    ref.invalidate(profileControllerProvider); // no data from a previous user
+    state = AuthState(
+      status: AuthStatus.authenticated,
+      needsProfileSetup: result.needsProfileSetup,
+      token: result.token,
+      studentId:
+          result.studentId ?? JwtClaims.tryParse(result.token)?.studentId,
+    );
   }
 
   Future<bool> completeProfile({
@@ -154,7 +226,7 @@ class AuthController extends Notifier<AuthState> {
 
   /// 1.8 / SCRUM-70: ends the session so nobody else can use the account on this device.
   /// 1. Tells the backend to revoke the JWT (best effort, never blocks logout).
-  /// 2. Deletes the JWT from secure storage.
+  /// 2. Deletes the JWT from secure storage (SCRUM-26: "Log Out discards the token").
   /// 3. Drops cached data of the old user (profile, posts) from memory.
   /// 4. Sets status to unauthenticated -> the router sends the user to /welcome.
   Future<void> logout() async {
@@ -168,21 +240,33 @@ class AuthController extends Notifier<AuthState> {
     await _endSession();
   }
 
-  /// Used when the server says the token is no longer valid (401), e.g. it was
-  /// revoked by logging out on another device or it expired. No server call.
+  /// Used when the server says the token is no longer valid (401), e.g. it
+  /// expired or was revoked by logging out on another device. No server call.
+  /// The router then opens Log In (SCRUM-26: "expired token routes to login").
   Future<void> sessionExpired() async {
     if (state.status != AuthStatus.authenticated) return;
-    await _endSession(error: 'Your session has ended. Please log in again.');
+    await _endSession(
+      error: 'Your session has expired. Please log in again.',
+      expired: true,
+    );
   }
 
-  Future<void> _endSession({String? error}) async {
+  Future<void> _endSession({String? error, bool expired = false}) async {
+    await _clearStoredToken();
+    ref.invalidate(profileControllerProvider);
+    state = AuthState(
+      status: AuthStatus.unauthenticated,
+      error: error,
+      sessionExpired: expired,
+    );
+  }
+
+  Future<void> _clearStoredToken() async {
     try {
       await _tokens.clear();
     } catch (_) {
-      // storage unavailable (e.g. in tests); state below still logs the user out
+      // storage unavailable (e.g. in tests); the state still logs the user out
     }
-    ref.invalidate(profileControllerProvider);
-    state = AuthState(status: AuthStatus.unauthenticated, error: error);
   }
 }
 

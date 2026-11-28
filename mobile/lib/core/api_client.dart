@@ -28,11 +28,18 @@ class ApiException implements Exception {
 
 /// Thin JSON client: base URL, bearer token, and the shared error model.
 class ApiClient {
-  ApiClient({required this.baseUrl, this.token, http.Client? httpClient})
-      : _http = httpClient ?? http.Client();
+  ApiClient({
+    required this.baseUrl,
+    this.token,
+    this.onUnauthorized,
+    http.Client? httpClient,
+  }) : _http = httpClient ?? http.Client();
 
   final String baseUrl;
   final String? token;
+
+  /// Called on any 401, e.g. to log the student out when the token expired (SCRUM-26).
+  final void Function()? onUnauthorized;
   final http.Client _http;
 
   Map<String, String> get _headers => {
@@ -95,6 +102,7 @@ class ApiClient {
   }
 
   Map<String, dynamic> _decode(http.Response res) {
+    if (res.statusCode == 401) onUnauthorized?.call();
     Object? body;
     try {
       body = res.body.isEmpty ? null : jsonDecode(res.body);

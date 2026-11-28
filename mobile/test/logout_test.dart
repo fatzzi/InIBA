@@ -9,9 +9,11 @@ import 'package:iniba/features/auth/data/auth_repository.dart';
 import 'package:iniba/features/auth/presentation/auth_controller.dart';
 import 'package:iniba/features/settings/settings_screen.dart';
 
+import 'helpers/fake_jwt.dart';
+
 /// In-memory token store that starts out logged in.
 class FakeTokenStorage extends TokenStorage {
-  String? token = 'jwt-123';
+  String? token = fakeJwt();
   @override
   Future<String?> read() async => token;
   @override
@@ -24,6 +26,9 @@ class FakeAuthRepository extends AuthRepository {
   FakeAuthRepository({this.fail = false}) : super(Dio());
   final bool fail;
   int logoutCalls = 0;
+
+  @override
+  Future<bool> profileNeedsSetup(int studentId) async => false;
   @override
   Future<void> logout() async {
     logoutCalls++;
@@ -80,7 +85,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.logoutCalls, 0);
-    expect(tokens.token, 'jwt-123');
+    expect(tokens.token, isNotNull);
     expect(container.read(authProvider).status, AuthStatus.authenticated);
   });
 
