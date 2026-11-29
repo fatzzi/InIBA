@@ -122,8 +122,10 @@ class ApiClient {
   final dio = Dio(
     BaseOptions(
       baseUrl: kBaseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 10),
+      // The hosted API (Render free plan) sleeps after 15 min idle and takes ~30-50 s to wake up.
+      // With 10 s the first login after a quiet spell always failed with "Network error".
+      connectTimeout: const Duration(seconds: 60),
+      receiveTimeout: const Duration(seconds: 60),
     ),
   );
   dio.interceptors.add(
