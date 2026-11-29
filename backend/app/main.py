@@ -9,6 +9,7 @@ from app.db import get_db
 from app.errors import install_error_handlers
 from app.routers import auth, feed, highlights, moments, posts, profile
 from app.storage import MEDIA_ROOT, MEDIA_URL
+from app.routers import spotted  # SCRUM-38
 
 _settings = get_settings()
 if problems := _settings.production_problems():
@@ -26,6 +27,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(auth.router)
+app.include_router(spotted.router)  # SCRUM-38: GET/PUT /spotted-at
 app.include_router(profile.router)
 app.include_router(posts.router)
 app.include_router(feed.router)
