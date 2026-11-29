@@ -189,3 +189,13 @@ def test_auto_tags_cannot_be_set_by_patch(api, sara):
 def test_patch_response_includes_auto_tags(api, sara):
     body = api.patch(f"/profile/{sara.id}", json={"bio": "hi"}).json()
     assert body["autoTags"] == []
+
+
+def test_students_still_write_their_own_tags_next_to_auto_tags(api, db_session, sara):
+    now = datetime.now(CAMPUS_TZ)
+    for days_ago in range(7):
+        _post(db_session, sara, now - timedelta(days=days_ago))
+    body = api.patch(f"/profile/{sara.id}", json={"tags": ["chai lover", "library regular"]}).json()
+    assert body["tags"] == ["chai lover", "library regular"] and "on fire" in body["autoTags"]
+    body = api.get(f"/profile/{sara.id}").json()
+    assert body["tags"] == ["chai lover", "library regular"] and "on fire" in body["autoTags"]

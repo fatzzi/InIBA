@@ -8,6 +8,8 @@ import 'profile_providers.dart';
 import 'profile_repository.dart';
 
 const kBioMax = 150;
+const kTagsMax = 5; // API doc 3.3
+const kTagMaxLen = 20;
 
 /// Mood stickers offered by the picker (wireframe 3-5). Stored as the label; the emoji is display only.
 const kMoods = <(String, String)>[
@@ -27,7 +29,8 @@ String moodLabel(String mood) {
   return mood;
 }
 
-/// Edit profile (SCRUM-34, wireframe 3-3): photo, bio, mood sticker and societies.
+/// Edit profile (SCRUM-34, wireframe 3-3): photo, bio, mood sticker, societies and the student's own tags
+/// (SCRUM-35). Auto tags are made by the server and are not edited here.
 ///
 /// Save closes the screen at once and the profile shows the new values straight away (optimistic UI).
 /// If the server refuses, the profile rolls back and a message explains why.
@@ -45,6 +48,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _bio;
   String? _mood;
   late List<String> _societies;
+  late List<String> _tags;
   Uint8List? _newPhoto;
 
   @override
@@ -54,6 +58,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     _bio = TextEditingController(text: _start.profile.bio ?? '')..addListener(() => setState(() {}));
     _mood = _start.profile.moodSticker;
     _societies = [..._start.profile.societies];
+    _tags = [..._start.profile.tags];
   }
 
   @override
@@ -66,7 +71,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       _newPhoto != null ||
       _bio.text != (_start.profile.bio ?? '') ||
       _mood != _start.profile.moodSticker ||
-      !_sameList(_societies, _start.profile.societies);
+      !_sameList(_societies, _start.profile.societies) ||
+      !_sameList(_tags, _start.profile.tags);
 
   static bool _sameList(List<String> a, List<String> b) =>
       a.length == b.length && {...a}.containsAll(b);
@@ -106,6 +112,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     if (chosen != null) setState(() => _societies = [..._societies, chosen]);
   }
 
+  Future<void> _addTag() async {
+    final tag = await showDialog<String>(context: context, builder: (_) => _TagDialog(taken: _tags));
+    if (tag != null && mounted) setState(() => _tags = [..._tags, tag]);
+  }
+
   Future<void> _save() async {
     if (!_dirty) {
       Navigator.of(context).pop();
@@ -115,6 +126,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       bio: _bio.text.trim(),
       moodSticker: _mood,
       societies: _societies,
+      tags: _tags,
       photoJpeg: _newPhoto,
     );
     final messenger = ScaffoldMessenger.of(context);
@@ -235,9 +247,90 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   ),
               ],
             ),
+            const SizedBox(height: 16),
+            Text('Your tags', style: labelStyle),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final t in _tags)
+                  InputChip(
+                    label: Text('#$t'),
+                    onDeleted: () => setState(() => _tags = [..._tags]..remove(t)),
+                    deleteButtonTooltipMessage: 'Remove $t',
+                  ),
+                if (_tags.length < kTagsMax)
+                  ActionChip(
+                    key: const Key('add-tag'),
+                    avatar: const Icon(Icons.add, size: 18),
+                    label: const Text('add tag'),
+                    onPressed: _addTag,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Up to $kTagsMax, $kTagMaxLen characters each. InIBA also adds a few of its own from how you post.',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Asks for one tag. Pops the trimmed tag, or nothing on Cancel.
+class _TagDialog extends StatefulWidget {
+  const _TagDialog({required this.taken});
+
+  final List<String> taken;
+
+  @override
+  State<_TagDialog> createState() => _TagDialogState();
+}
+
+class _TagDialogState extends State<_TagDialog> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  String get _tag => _text.text.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+
+  String? get _error {
+    if (_tag.isEmpty) return null;
+    if (widget.taken.any((t) => t.toLowerCase() == _tag.toLowerCase())) return 'You already have this tag';
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = _tag.isNotEmpty && _error == null;
+    void submit() {
+      if (ok) Navigator.of(context).pop(_tag);
+    }
+
+    return AlertDialog(
+      title: const Text('Add a tag'),
+      content: TextField(
+        key: const Key('tag-field'),
+        controller: _text,
+        autofocus: true,
+        maxLength: kTagMaxLen,
+        maxLengthEnforcement: MaxLengthEnforcement.enforced,
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) => submit(),
+        decoration: InputDecoration(hintText: 'e.g. chai lover', prefixText: '#', errorText: _error),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        TextButton(onPressed: ok ? submit : null, child: const Text('Add')),
+      ],
     );
   }
 }

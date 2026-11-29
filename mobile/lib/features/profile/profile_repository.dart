@@ -58,6 +58,7 @@ class HttpProfileRepository implements ProfileRepository {
           'bio': edit.bio,
           'moodSticker': edit.moodSticker ?? '',
           'societies': jsonEncode(edit.societies),
+          if (edit.tags != null) 'tags': jsonEncode(edit.tags),
         },
         files: {'profilePhoto': ('profile.jpg', photo)},
       );
@@ -98,6 +99,7 @@ class FakeProfileRepository implements ProfileRepository {
       societies: ['Debating Society'],
       streak: 7,
       tags: ['nightowl', 'chai'],
+      autoTags: ['on fire', 'night owl'],
     ),
     2: Profile(
       studentId: 2,
@@ -159,6 +161,7 @@ class FakeProfileRepository implements ProfileRepository {
       societies: p.societies,
       streak: p.streak,
       tags: p.tags,
+      autoTags: p.autoTags,
       posts: _page(studentId, 0, limit),
     );
   }
@@ -181,6 +184,7 @@ class FakeProfileRepository implements ProfileRepository {
       moodSticker: edit.moodSticker,
       clearMood: edit.moodSticker == null,
       societies: [...edit.societies]..sort(),
+      tags: edit.tags,
       profilePhoto: edit.photoJpeg == null ? null : 'fake://photo/${edits.length}.jpg',
     );
     _profiles[studentId] = updated;

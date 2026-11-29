@@ -258,6 +258,7 @@ class _Header extends StatelessWidget {
           children: [
             Pill(key: const Key('streak-pill'), label: '${profile.streak} day streak', dashed: true),
             for (final t in profile.tags) Pill(label: '#$t', dashed: true),
+            for (final t in profile.autoTags) Pill(key: Key('auto-tag-$t'), label: '✨ $t'),
           ],
         ),
         if (isOwn) ...[
