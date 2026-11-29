@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Post, Society, Student
+from app.services.auto_tags import compute_auto_tags
 from app.pagination import DEFAULT_LIMIT, paginate
 from app.storage import ImageStore, get_image_store, validate_profile_photo
 from app.schemas.profile import PostPage, PostThumb, ProfileOut, ProfileUpdate, ProfileWithPosts
@@ -60,6 +61,7 @@ def get_student_or_404(db: Session, student_id: int) -> Student:
 
 
 def build_profile(db: Session, student: Student, url: UrlFn = _identity) -> ProfileOut:
+    streak = compute_streak(db, student.id)
     return ProfileOut(
         student_id=student.id,
         name=student.name,
@@ -69,8 +71,9 @@ def build_profile(db: Session, student: Student, url: UrlFn = _identity) -> Prof
         bio=student.bio,
         mood_sticker=student.mood_sticker,
         societies=sorted(s.name for s in student.societies),
-        streak=compute_streak(db, student.id),
+        streak=streak,
         tags=list(student.tags or []),
+        auto_tags=compute_auto_tags(db, student.id, streak),
     )
 
 
