@@ -2,15 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api_client.dart';
+import '../features/feed/feed_filters.dart';
 import '../features/feed/feed_model.dart';
 import '../features/feed/feed_providers.dart';
+import '../features/feed/filter_sheet.dart';
 import '../features/feed/post_card.dart';
 import '../features/feed/post_detail_screen.dart';
+import '../features/profile/profile_providers.dart';
 
 /// Main feed (SCRUM-41, wireframe 2-1): a scrollable list of post cards, newest first, that loads the next page
 /// as you near the end. Tap a card for the full post. Pull down to refresh.
 ///
-/// States: loading, error with Retry, empty, and locked (403 until the student posts today, wireframe 2-7).
+/// Filters (SCRUM-30, wireframes 2-5 and 2-6): "Filter" opens the sheet; active filters show as chips under the
+/// app bar and each chip's x removes that filter with one tap. Every change reloads the feed.
+///
+/// States: loading, error with Retry, empty (or "nothing matches" when filtered), and locked (403 until the
+/// student posts today, wireframe 2-7).
 class FeedScreen extends ConsumerWidget {
   const FeedScreen({super.key, this.onCreatePost});
 
@@ -20,69 +27,149 @@ class FeedScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(feedControllerProvider);
+    final filters = ref.watch(feedFiltersProvider);
+    final me = ref.watch(currentStudentIdProvider);
+    final myBatch = ref
+        .watch(profileControllerProvider(me))
+        .valueOrNull
+        ?.profile
+        .batch;
+    void setFilters(FeedFilters f) =>
+        ref.read(feedFiltersProvider.notifier).state = f;
+    void clearFilters() => setFilters(FeedFilters.none);
+
+    final body = state.when(
+      loading: () => const Center(
+        child: CircularProgressIndicator(key: Key('feed-loading')),
+      ),
+      error: (error, _) {
+        if (error is ApiException && error.code == 403) {
+          return _Message(
+            key: const Key('feed-locked'),
+            icon: Icons.lock_outline,
+            title: 'Post to unlock the feed',
+            message: error.message,
+            action: onCreatePost == null
+                ? null
+                : FilledButton(
+                    onPressed: onCreatePost,
+                    child: const Text('Post now'),
+                  ),
+          );
+        }
+        return _Message(
+          key: const Key('feed-error'),
+          icon: Icons.wifi_off_outlined,
+          title: "Couldn't load the feed",
+          message: error is ApiException
+              ? error.message
+              : 'Something went wrong.',
+          action: Wrap(
+            spacing: 8,
+            children: [
+              FilledButton(
+                onPressed: () => ref.invalidate(feedControllerProvider),
+                child: const Text('Retry'),
+              ),
+              if (!filters.isEmpty)
+                OutlinedButton(
+                  onPressed: clearFilters,
+                  child: const Text('Clear filters'),
+                ),
+            ],
+          ),
+        );
+      },
+      data: (data) => RefreshIndicator(
+        onRefresh: () => ref.refresh(feedControllerProvider.future),
+        child: data.posts.isEmpty
+            ? _ScrollableMessage(
+                child: filters.isEmpty
+                    ? _Message(
+                        key: const Key('feed-empty'),
+                        icon: Icons.dynamic_feed_outlined,
+                        title: 'Quiet on campus',
+                        message: 'No posts yet. Be the first to share your IBA Moment.',
+                        action: onCreatePost == null
+                            ? null
+                            : OutlinedButton(
+                                onPressed: onCreatePost,
+                                child: const Text('Post something'),
+                              ),
+                      )
+                    : _Message(
+                        key: const Key('feed-filtered-empty'),
+                        icon: Icons.filter_alt_off_outlined,
+                        title: filters.zone == null
+                            ? 'Nothing matches these filters'
+                            : 'Quiet in the ${filters.zone!.zoneName} today',
+                        message: 'No posts match all of your filters yet. Be the first?',
+                        action: OutlinedButton(
+                          onPressed: clearFilters,
+                          child: const Text('Clear filters'),
+                        ),
+                      ),
+              )
+            : _FeedList(
+                data: data,
+                onLoadMore: () =>
+                    ref.read(feedControllerProvider.notifier).loadMore(),
+              ),
+      ),
+    );
+
+    final chips = filters.chips(myBatch: myBatch);
     return Scaffold(
       appBar: AppBar(
         title: const Text(
           'InIBA',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
-      ),
-      body: state.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(key: Key('feed-loading')),
-        ),
-        error: (error, _) {
-          if (error is ApiException && error.code == 403) {
-            return _Message(
-              key: const Key('feed-locked'),
-              icon: Icons.lock_outline,
-              title: 'Post to unlock the feed',
-              message: error.message,
-              action: onCreatePost == null
-                  ? null
-                  : FilledButton(
-                      onPressed: onCreatePost,
-                      child: const Text('Post now'),
-                    ),
-            );
-          }
-          return _Message(
-            key: const Key('feed-error'),
-            icon: Icons.wifi_off_outlined,
-            title: "Couldn't load the feed",
-            message: error is ApiException
-                ? error.message
-                : 'Something went wrong.',
-            action: FilledButton(
-              onPressed: () => ref.invalidate(feedControllerProvider),
-              child: const Text('Retry'),
-            ),
-          );
-        },
-        data: (data) => RefreshIndicator(
-          onRefresh: () => ref.refresh(feedControllerProvider.future),
-          child: data.posts.isEmpty
-              ? _ScrollableMessage(
-                  child: _Message(
-                    key: const Key('feed-empty'),
-                    icon: Icons.dynamic_feed_outlined,
-                    title: 'Quiet on campus',
-                    message:
-                        'No posts yet. Be the first to share your IBA Moment.',
-                    action: onCreatePost == null
-                        ? null
-                        : OutlinedButton(
-                            onPressed: onCreatePost,
-                            child: const Text('Post something'),
-                          ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: filters.isEmpty
+                ? OutlinedButton(
+                    key: const Key('filter-button'),
+                    onPressed: () => showFilterSheet(context),
+                    child: const Text('Filter'),
+                  )
+                : FilledButton(
+                    key: const Key('filter-button'),
+                    onPressed: () => showFilterSheet(context),
+                    child: Text('Filter · ${filters.count}'),
                   ),
-                )
-              : _FeedList(
-                  data: data,
-                  onLoadMore: () =>
-                      ref.read(feedControllerProvider.notifier).loadMore(),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (chips.isNotEmpty)
+            SizedBox(
+              height: 48,
+              child: ListView(
+                key: const Key('filter-chips'),
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
                 ),
-        ),
+                children: [
+                  for (final c in chips)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: InputChip(
+                        key: Key('chip-${c.kind.name}'),
+                        label: Text(c.label),
+                        onDeleted: () => setFilters(filters.without(c.kind)),
+                        deleteButtonTooltipMessage: 'Remove ${c.label}',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          Expanded(child: body),
+        ],
       ),
     );
   }

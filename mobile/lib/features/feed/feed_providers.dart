@@ -4,6 +4,7 @@ import '../../core/api_client.dart';
 import '../auth/presentation/auth_controller.dart';
 import '../profile/profile_providers.dart'
     show apiBaseUrlProvider, authTokenProvider;
+import 'feed_filters.dart';
 import 'feed_model.dart';
 import 'feed_repository.dart';
 
@@ -46,27 +47,48 @@ class FeedState {
   );
 }
 
-/// The main feed with infinite paging (SCRUM-41).
+/// The filters the feed is showing (SCRUM-30). Changing them reloads the feed from the top.
+final feedFiltersProvider = StateProvider<FeedFilters>((_) => FeedFilters.none);
+
+/// Preset campus zones for the filter sheet (GET /locations).
+final zonesProvider = FutureProvider<List<Zone>>(
+  (ref) => ref.watch(feedRepositoryProvider).fetchZones(),
+);
+
+/// The main feed with infinite paging (SCRUM-41), narrowed by [feedFiltersProvider].
 class FeedController extends AutoDisposeAsyncNotifier<FeedState> {
+  /// Bumped on every (re)build, e.g. when the filters change, so a page for the old filters is dropped.
+  int _generation = 0;
   bool _disposed = false;
 
   @override
   Future<FeedState> build() async {
     _disposed = false;
-    ref.onDispose(() => _disposed = true);
-    final page = await ref.watch(feedRepositoryProvider).fetchFeed(offset: 0);
+    final generation = ++_generation;
+    ref.onDispose(() {
+      if (generation == _generation) _disposed = true;
+    });
+    final filters = ref.watch(feedFiltersProvider);
+    final page = await ref
+        .watch(feedRepositoryProvider)
+        .fetchFeed(offset: 0, filters: filters);
     return FeedState(posts: page.items, isMore: page.isMore);
   }
 
   Future<void> loadMore() async {
     final current = state.valueOrNull;
     if (current == null || !current.isMore || current.loadingMore) return;
+    final generation = _generation;
+    bool stale() => _disposed || generation != _generation;
     state = AsyncData(current.copyWith(loadingMore: true, clearError: true));
     try {
       final page = await ref
           .read(feedRepositoryProvider)
-          .fetchFeed(offset: current.posts.length);
-      if (_disposed) return;
+          .fetchFeed(
+            offset: current.posts.length,
+            filters: ref.read(feedFiltersProvider),
+          );
+      if (stale()) return;
       // A post can shift onto the next page when new ones arrive; skip ids already shown.
       final seen = {for (final p in current.posts) p.postId};
       state = AsyncData(
@@ -81,7 +103,7 @@ class FeedController extends AutoDisposeAsyncNotifier<FeedState> {
         ),
       );
     } on Exception catch (e) {
-      if (_disposed) return;
+      if (stale()) return;
       state = AsyncData(
         current.copyWith(
           loadingMore: false,
