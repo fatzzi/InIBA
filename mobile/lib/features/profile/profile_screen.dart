@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api_client.dart';
+import '../spotted/spotted_screen.dart';
 import 'edit_profile_screen.dart';
 import 'profile_model.dart';
 import 'profile_providers.dart';
@@ -261,7 +262,9 @@ class _Header extends StatelessWidget {
           ],
         ),
         if (isOwn) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
+          SpottedAtLine(onOpen: () => context.push('/spotted')), // SCRUM-38
+          const SizedBox(height: 6),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton(
