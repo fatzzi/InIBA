@@ -10,6 +10,7 @@ from app.models import Student
 from app.otp import enforce_resend_cooldown, issue_otp, send_otp_email, verify_otp_code
 from app.schemas.auth import (
     AuthResponse,
+    LoginRequest,
     LogoutResponse,
     RegisterRequest,
     RegisterResponse,
@@ -18,7 +19,7 @@ from app.schemas.auth import (
     StudentSummary,
     VerifyOtpRequest,
 )
-from app.security import create_access_token,get_current_user,hash_password
+from app.security import create_access_token, get_current_user, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -85,8 +86,14 @@ def verify_otp(body: VerifyOtpRequest, db: Session = Depends(get_db)) -> AuthRes
     db.commit()
     db.refresh(student)
 
+    return _auth_response(student)
+
+
+def _auth_response(student: Student) -> AuthResponse:
+    """JWT + student summary, shared by verify and login. The token carries token_version so
+    logging out (SCRUM-70) revokes it."""
     settings = get_settings()
-    token = create_access_token(student.id, role=student.role)
+    token = create_access_token(student.id, role=student.role, token_version=student.token_version or 0)
     return AuthResponse(
         token=token,
         expires_in=settings.jwt_expire_hours * 3600,
@@ -98,6 +105,24 @@ def verify_otp(body: VerifyOtpRequest, db: Session = Depends(get_db)) -> AuthRes
             profile_photo=student.profile_photo,
         ),
     )
+
+
+@router.post("/login", response_model=AuthResponse)
+def login(body: LoginRequest, db: Session = Depends(get_db)) -> AuthResponse:
+    """API doc 2.4. Log in a verified student and return a 24h JWT.
+
+    401 for a wrong email OR a wrong password (same message, so nobody can test which emails
+    exist). 403 when the account isn't verified yet, or is suspended.
+    """
+    student = db.scalar(select(Student).where(Student.email == body.email))
+    if student is None or not verify_password(body.password, student.password_hash):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password")
+    if not student.is_verified:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Please verify your email first")
+    if student.is_suspended:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Account is suspended")
+    return _auth_response(student)
+
 
 @router.post("/logout", response_model=LogoutResponse)
 def logout(current_user: Student = Depends(get_current_user), db: Session = Depends(get_db)) -> LogoutResponse:

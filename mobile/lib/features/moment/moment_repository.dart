@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../auth/presentation/auth_controller.dart';
 import '../profile/profile_providers.dart' show apiBaseUrlProvider, authTokenProvider;
 
 /// Today's IBA Moment for the logged-in student (`GET /moments/current`, API doc 4.2).
@@ -57,7 +58,7 @@ class HttpMomentRepository implements MomentRepository {
   Future<MomentStatus> fetchStatus() async => MomentStatus.fromJson(await _api.getJson('/moments/current'));
 }
 
-/// Used when no backend is configured: the window is always open with the full 2 minutes,
+/// Used with `--dart-define=FAKE_DATA=true`: the window is always open with the full 2 minutes,
 /// so the capture flow can be tried on a phone without a server.
 class FakeMomentRepository implements MomentRepository {
   FakeMomentRepository({this.status, this.failWith, this.latency = Duration.zero});
@@ -83,7 +84,14 @@ const kMomentWindowSeconds = 120;
 final momentRepositoryProvider = Provider<MomentRepository>((ref) {
   final baseUrl = ref.watch(apiBaseUrlProvider);
   if (baseUrl.isEmpty) return FakeMomentRepository();
-  return HttpMomentRepository(ApiClient(baseUrl: baseUrl, token: ref.watch(authTokenProvider)));
+  return HttpMomentRepository(
+    ApiClient(
+      baseUrl: baseUrl,
+      token: ref.watch(authTokenProvider),
+      // Token expired or revoked -> back to Log In (SCRUM-26).
+      onUnauthorized: () => ref.read(authProvider.notifier).sessionExpired(),
+    ),
+  );
 });
 
 final momentStatusProvider = FutureProvider.autoDispose<MomentStatus>(
