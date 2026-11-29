@@ -18,20 +18,19 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
-  static const _screens = [
-    FeedScreen(),
-    SearchScreen(),
-    CreatePostScreen(),
-    ProfileScreen(),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     void go(int i) => setState(() => _index = i);
+    final screens = [
+      FeedScreen(onCreatePost: () => go(2)),
+      const SearchScreen(),
+      const CreatePostScreen(),
+      const ProfileScreen(),
+    ];
 
     return Scaffold(
-      body: _screens[_index],
+      body: screens[_index],
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
           color: scheme.surface,
