@@ -56,6 +56,7 @@ class ProfileOut(_Camel):
     societies: list[str]
     streak: int
     tags: list[str]
+    auto_tags: list[str] = []  # SCRUM-35: rule-based, from the last 14 days of posts; read-only
 
 
 class ProfileWithPosts(ProfileOut):
