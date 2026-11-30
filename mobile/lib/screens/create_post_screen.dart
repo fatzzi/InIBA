@@ -5,18 +5,23 @@ import '../camera/camera_permission.dart';
 import '../camera/camera_permission_message.dart';
 import '../features/moment/moment_capture_screen.dart';
 import '../features/moment/moment_card.dart';
-import 'photo_preview_screen.dart';
+import '../features/posts/post_composer_screen.dart';
+import '../features/posts/post_repository.dart';
 
-/// Create Post (Content Creation).
+/// Create Post (Content Creation, Deliverable 3 use case 4.4.2).
 /// - SCRUM-73: ask for camera permission, explain what to do if it's denied
-/// - SCRUM-74: open the camera, take one photo, preview it (Retake / Use photo)
 /// - SCRUM-44: IBA Moment card at the top, leading to the front + back capture with a countdown
-/// Uploading the post (POST /posts) comes with the composer (SCRUM-45).
+/// - SCRUM-45: every photo (or IBA Moment) opens the composer (wireframe 4.5) to add a
+///   caption and a campus zone; "Write a text post" opens the text composer (wireframe 4.6).
+///   Both publish with POST /posts.
 class CreatePostScreen extends StatefulWidget {
-  const CreatePostScreen({super.key, this.picker});
+  const CreatePostScreen({super.key, this.picker, this.requestAccess = requestCameraAccess});
 
   /// Injectable for tests; the real app uses the default ImagePicker.
   final ImagePicker? picker;
+
+  /// Injectable for tests; the real app asks the platform.
+  final Future<CameraAccess> Function() requestAccess;
 
   @override
   State<CreatePostScreen> createState() => _CreatePostScreenState();
@@ -27,15 +32,45 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   /// Last permission problem, shown as a message card. Null = no problem.
   CameraAccess? _problem;
-  XFile? _photo;
-  MomentPhotos? _moment;
   bool _busy = false;
+
+  Future<PostImage> _toImage(XFile file) async =>
+      (filename: file.name.isEmpty ? 'photo.jpg' : file.name, bytes: await file.readAsBytes());
+
+  void _posted() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Posted to the feed.')));
+  }
+
+  /// FR 17: a text post, any time of day.
+  Future<void> _writeText() async {
+    final result = await Navigator.of(context).push<ComposerResult>(
+      MaterialPageRoute(builder: (_) => const PostComposerScreen.text(), fullscreenDialog: true),
+    );
+    if (result == ComposerResult.posted && mounted) _posted();
+  }
+
+  /// IBA Moment photos from the countdown (SCRUM-44) -> composer with isMoment.
+  Future<void> _composeMoment(MomentPhotos photos) async {
+    final back = await _toImage(photos.back);
+    final front = await _toImage(photos.front);
+    if (!mounted) return;
+    final result = await Navigator.of(context).push<ComposerResult>(
+      MaterialPageRoute(
+        builder: (_) => PostComposerScreen.photo(imageBack: back, imageFront: front, isMoment: true),
+      ),
+    );
+    // "Retake": the Moment card is still here, so the student can capture again
+    // while the 2-minute window is open.
+    if (result == ComposerResult.posted && mounted) _posted();
+  }
 
   Future<void> _takePhoto() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final access = await requestCameraAccess();
+      final access = await widget.requestAccess();
       if (!mounted) return;
       if (access != CameraAccess.granted) {
         setState(() => _problem = access);
@@ -43,7 +78,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       }
       setState(() => _problem = null);
 
-      // Loop so "Retake" opens the camera again straight from the preview.
+      // Loop so "Retake" in the composer opens the camera again.
       while (mounted) {
         final shot = await _picker.pickImage(
           source: ImageSource.camera,
@@ -53,11 +88,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         );
         if (shot == null || !mounted) return; // closed the camera without a photo
 
-        final choice = await Navigator.of(context).push<PreviewChoice>(
-          MaterialPageRoute(builder: (_) => PhotoPreviewScreen(photo: shot)),
+        final image = await _toImage(shot);
+        if (!mounted) return;
+        final result = await Navigator.of(context).push<ComposerResult>(
+          MaterialPageRoute(builder: (_) => PostComposerScreen.photo(imageBack: image)),
         );
-        if (choice == PreviewChoice.retake) continue;
-        if (choice == PreviewChoice.use && mounted) setState(() => _photo = shot);
+        if (result == ComposerResult.retake) continue;
+        if (result == ComposerResult.posted && mounted) _posted();
         return;
       }
     } catch (e) {
@@ -78,24 +115,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          MomentCard(onCaptured: (photos) => setState(() => _moment = photos)),
+          MomentCard(onCaptured: _composeMoment),
           const SizedBox(height: 16),
-          if (_moment != null) ...[
-            Row(
-              children: [
-                Expanded(child: _Thumb(label: 'Front', photo: _moment!.front)),
-                const SizedBox(width: 12),
-                Expanded(child: _Thumb(label: 'Back', photo: _moment!.back)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'IBA Moment ready. Posting it arrives with the post composer.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 24),
-          ],
           if (_problem != null) ...[
             CameraPermissionMessage(
               access: _problem!,
@@ -104,68 +125,29 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             ),
             const SizedBox(height: 24),
           ],
-          if (_photo != null) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: AspectRatio(
-                aspectRatio: 3 / 4,
-                child: PhotoView(photo: _photo!, fit: BoxFit.cover),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Photo ready. Posting it arrives with the posts API.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 16),
-          ] else ...[
-            const SizedBox(height: 24),
-            Icon(Icons.camera_alt_outlined,
-                size: 56, color: Theme.of(context).colorScheme.outline),
-            const SizedBox(height: 12),
-            const Text(
-              'Take a photo for your post, or write a text post.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-          ],
+          const SizedBox(height: 24),
+          Icon(Icons.camera_alt_outlined, size: 56, color: Theme.of(context).colorScheme.outline),
+          const SizedBox(height: 12),
+          const Text(
+            'Take a photo for your post, or write a text post.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 24),
           FilledButton.icon(
+            key: const Key('take-photo'),
             onPressed: _busy ? null : _takePhoto,
             icon: const Icon(Icons.photo_camera_outlined),
-            label: Text(_photo == null ? 'Take a photo' : 'Take another photo'),
+            label: const Text('Take a photo'),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: () => ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(const SnackBar(content: Text('Text posts are coming soon.'))),
+            key: const Key('write-text-post'),
+            onPressed: _writeText,
             icon: const Icon(Icons.edit_outlined),
             label: const Text('Write a text post'),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _Thumb extends StatelessWidget {
-  const _Thumb({required this.label, required this.photo});
-
-  final String label;
-  final XFile photo;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: AspectRatio(aspectRatio: 3 / 4, child: PhotoView(photo: photo, fit: BoxFit.cover)),
-        ),
-        const SizedBox(height: 4),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
-      ],
     );
   }
 }
