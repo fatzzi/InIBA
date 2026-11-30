@@ -46,6 +46,13 @@ void main() {
     expect(find.text('Profile'), findsOneWidget); // app bar title for own profile
   });
 
+  testWidgets("auto tags show next to the student's own tags (SCRUM-35)", (tester) async {
+    await pumpProfile(tester);
+    expect(find.byKey(const Key('auto-tag-on fire')), findsOneWidget);
+    expect(find.widgetWithText(Pill, '✨ night owl'), findsOneWidget);
+    expect(find.widgetWithText(Pill, '#nightowl'), findsOneWidget);
+  });
+
   testWidgets('passing your own id still counts as your profile', (tester) async {
     await pumpProfile(tester, studentId: me);
     expect(find.text('Edit profile'), findsOneWidget);

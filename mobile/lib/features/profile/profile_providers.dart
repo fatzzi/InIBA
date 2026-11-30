@@ -130,6 +130,7 @@ class ProfileController extends AutoDisposeFamilyAsyncNotifier<ProfileState, int
       moodSticker: edit.moodSticker,
       clearMood: edit.moodSticker == null,
       societies: edit.societies,
+      tags: edit.tags,
     );
     state = AsyncData(before.copyWith(profile: optimistic, localPhoto: edit.photoJpeg, saving: true));
     try {
