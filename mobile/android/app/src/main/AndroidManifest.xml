@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Release builds (the APK we share) need this to reach the API. Debug/profile builds get it from their own
+         manifests, which is why `flutter run` worked while the release APK showed "Network error". -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <!-- SCRUM-73: camera for IBA Moment / photo posts. Not required, so devices without a camera can still install. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
