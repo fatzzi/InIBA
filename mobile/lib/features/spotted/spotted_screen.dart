@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/media_url.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
@@ -152,8 +153,8 @@ class _SpottedScreenState extends ConsumerState<SpottedScreen> {
                     leading: CircleAvatar(
                       radius: 24,
                       backgroundColor: Colors.grey.shade200,
-                      backgroundImage: e.profilePhoto != null ? NetworkImage(e.profilePhoto!) : null,
-                      child: e.profilePhoto == null ? const Icon(Icons.person_outline, color: Colors.grey) : null,
+                      backgroundImage: mediaUrl(e.profilePhoto) != null ? NetworkImage(mediaUrl(e.profilePhoto)!) : null,
+                      child: mediaUrl(e.profilePhoto) == null ? const Icon(Icons.person_outline, color: Colors.grey) : null,
                     ),
                     title: Text(e.name, style: const TextStyle(fontWeight: FontWeight.bold)),
                     subtitle: Text('${e.zoneName} · ${spottedAgo(e.since, now)}'),

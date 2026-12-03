@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/media_url.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -415,13 +416,13 @@ class ProfileAvatar extends StatelessWidget {
     final fallback = Text(initial, style: TextStyle(fontSize: radius * 0.75, color: scheme.onPrimaryContainer));
     final side = radius * 2;
     final local = bytes;
-    final remote = url;
+    final remote = mediaUrl(url);
     Widget child = fallback;
     if (local != null) {
       child = ClipOval(
         child: Image.memory(local, key: const Key('avatar-local'), width: side, height: side, fit: BoxFit.cover),
       );
-    } else if (remote != null && remote.startsWith('http')) {
+    } else if (remote != null) {
       child = ClipOval(
         child: Image.network(remote,
             width: side, height: side, fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/media_url.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -357,11 +358,13 @@ class _PostTile extends StatelessWidget {
       child: InkWell(
         key: Key('post-${post.postId}'),
         onTap: () => _showSoon(context, 'Full post view is coming soon.'),
-        child: Image.network(
-          post.thumbnail!,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => Center(child: placeholder),
-        ),
+        child: mediaUrl(post.thumbnail) == null
+            ? Center(child: placeholder)
+            : Image.network(
+                mediaUrl(post.thumbnail)!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Center(child: placeholder),
+              ),
       ),
     );
   }
