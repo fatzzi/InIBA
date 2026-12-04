@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../profile/edit_profile_screen.dart' show ProfileAvatar;
 import '../profile/profile_screen.dart';
+import '../reports/report_flow.dart';
 import 'feed_model.dart';
 
 /// One post in the feed (SCRUM-41, wireframe 2-1): author, time, back and front photos, caption, zone tag and
@@ -129,6 +130,7 @@ class AuthorRow extends StatelessWidget {
               ],
             ),
           ),
+          ReportPostButton(postId: post.postId), // SCRUM-50: "···" -> Report post
         ],
       ),
     );

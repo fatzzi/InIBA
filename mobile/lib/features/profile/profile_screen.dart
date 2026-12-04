@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api_client.dart';
+import '../reports/report_flow.dart';
 import '../spotted/spotted_screen.dart';
 import 'edit_profile_screen.dart';
 import 'profile_model.dart';
@@ -42,6 +43,7 @@ class ProfileScreen extends ConsumerWidget {
               onPressed: () => context.push('/settings'),
               child: const Text('Settings'),
             ),
+          if (!isOwn) ReportStudentButton(studentId: id), // SCRUM-50
         ],
       ),
       body: state.when(
