@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/media_url.dart';
+
 import '../profile/edit_profile_screen.dart' show ProfileAvatar;
 import '../profile/profile_screen.dart';
+import '../reports/report_flow.dart';
 import 'feed_model.dart';
 import 'feed_providers.dart';
 
@@ -131,6 +134,7 @@ class AuthorRow extends StatelessWidget {
               ],
             ),
           ),
+          ReportPostButton(postId: post.postId), // SCRUM-50: "···" -> Report post
         ],
       ),
     );
@@ -354,11 +358,12 @@ class PostImage extends StatelessWidget {
       color: scheme.surfaceContainerHighest,
       child: Center(child: Icon(Icons.image_outlined, color: scheme.outline)),
     );
+    final resolved = mediaUrl(url);
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: url.startsWith('http')
+      child: resolved != null
           ? Image.network(
-              url,
+              resolved,
               fit: BoxFit.cover,
               loadingBuilder: (_, child, progress) =>
                   progress == null ? child : placeholder,
