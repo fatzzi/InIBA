@@ -18,6 +18,12 @@ abstract class FeedRepository {
 
   /// Full view of one post (API doc 4.4). 404 if it was removed.
   Future<Post> fetchPost(int postId);
+
+  /// React with one of [kReactionEmoji]'s keys; replaces any earlier reaction (API doc 5.1).
+  Future<ReactionState> react(int postId, String emoji);
+
+  /// Take back your reaction (API doc 5.2).
+  Future<ReactionState> removeReaction(int postId);
 }
 
 class HttpFeedRepository implements FeedRepository {
@@ -50,6 +56,20 @@ class HttpFeedRepository implements FeedRepository {
   @override
   Future<Post> fetchPost(int postId) async =>
       Post.fromJson(await _api.getJson('/posts/$postId'));
+
+  @override
+  Future<ReactionState> react(int postId, String emoji) async =>
+      ReactionState.fromJson(
+        await _api.sendJson('POST', '/posts/$postId/reactions', {
+          'emoji': emoji,
+        }),
+      );
+
+  @override
+  Future<ReactionState> removeReaction(int postId) async =>
+      ReactionState.fromJson(
+        await _api.deleteJson('/posts/$postId/reactions'),
+      );
 }
 
 /// In-memory sample feed, used when no backend is configured (`FAKE_DATA=true`) and in tests.
@@ -175,5 +195,61 @@ class FakeFeedRepository implements FeedRepository {
       if (p.postId == postId) return p;
     }
     throw ApiException(404, 'Post not found');
+  }
+
+  /// Calls made, as `react:<postId>:<emoji>` and `remove:<postId>`.
+  final List<String> reactionCalls = [];
+
+  /// When set, only reaction calls throw this.
+  ApiException? failReactionsWith;
+
+  int _index(int postId) {
+    final i = posts.indexWhere((p) => p.postId == postId);
+    if (i < 0) throw ApiException(404, 'Post not found');
+    return i;
+  }
+
+  Post _withReaction(int i, int delta, String? emoji) {
+    final p = posts[i];
+    return posts[i] = Post(
+      postId: p.postId,
+      author: p.author,
+      timestamp: p.timestamp,
+      content: p.content,
+      imageBack: p.imageBack,
+      imageFront: p.imageFront,
+      isMoment: p.isMoment,
+      locationTag: p.locationTag,
+      reactionCount: p.reactionCount + delta,
+      commentCount: p.commentCount,
+      yourReaction: emoji,
+    );
+  }
+
+  @override
+  Future<ReactionState> react(int postId, String emoji) async {
+    reactionCalls.add('react:$postId:$emoji');
+    await _wait();
+    if (failReactionsWith != null) throw failReactionsWith!;
+    final i = _index(postId);
+    final p = _withReaction(i, posts[i].yourReaction == null ? 1 : 0, emoji);
+    return ReactionState(
+      postId: postId,
+      reactionCount: p.reactionCount,
+      yourReaction: emoji,
+    );
+  }
+
+  @override
+  Future<ReactionState> removeReaction(int postId) async {
+    reactionCalls.add('remove:$postId');
+    await _wait();
+    if (failReactionsWith != null) throw failReactionsWith!;
+    final i = _index(postId);
+    if (posts[i].yourReaction == null) {
+      throw ApiException(404, 'You have not reacted to this post');
+    }
+    final p = _withReaction(i, -1, null);
+    return ReactionState(postId: postId, reactionCount: p.reactionCount);
   }
 }
