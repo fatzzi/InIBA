@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/media_url.dart';
 
 import '../profile/edit_profile_screen.dart' show ProfileAvatar;
 import '../profile/profile_screen.dart';
 import '../reports/report_flow.dart';
 import 'feed_model.dart';
+import 'feed_providers.dart';
 
 /// One post in the feed (SCRUM-41, wireframe 2-1): author, time, back and front photos, caption, zone tag and
 /// the reaction row. Tapping it opens the full view.
@@ -164,37 +167,51 @@ class ZoneChip extends StatelessWidget {
   }
 }
 
-/// Reaction total (with your own reaction's emoji when you reacted) and comment count. Reacting itself and
-/// opening comments are separate stories.
-class ReactionSummary extends StatelessWidget {
+/// Reaction button and comment count (SCRUM-46). Tapping the reaction button opens the six emoji; picking one
+/// reacts, picking your own again takes it back. Opening comments is a separate story.
+class ReactionSummary extends ConsumerWidget {
   const ReactionSummary({super.key, required this.post});
 
   final Post post;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final mine = kReactionEmoji[post.yourReaction];
+    final shown = ref.watch(
+      reactionOverridesProvider.select((m) => m[post.postId]),
+    );
+    final count = shown?.reactionCount ?? post.reactionCount;
+    final reaction = shown != null ? shown.yourReaction : post.yourReaction;
+    final mine = kReactionEmoji[reaction];
     return Row(
       key: const Key('reaction-row'),
       children: [
         Semantics(
+          button: true,
           label:
-              '${post.reactionCount} reactions${mine == null ? '' : ', you reacted $mine'}',
+              '$count reactions${mine == null ? '' : ', you reacted $mine'}. Double tap to react',
           child: ExcludeSemantics(
-            child: Row(
-              children: [
-                Text(mine ?? '🤍', style: const TextStyle(fontSize: 16)),
-                const SizedBox(width: 4),
-                Text('${post.reactionCount}', style: muted),
-              ],
+            child: InkWell(
+              key: const Key('reaction-button'),
+              borderRadius: BorderRadius.circular(999),
+              onTap: () => _pick(context, ref, reaction),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                child: Row(
+                  children: [
+                    Text(mine ?? '🤍', style: const TextStyle(fontSize: 18)),
+                    const SizedBox(width: 4),
+                    Text('$count', key: const Key('reaction-count'), style: muted),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
-        const SizedBox(width: 18),
+        const SizedBox(width: 14),
         Semantics(
           label: '${post.commentCount} comments',
           child: ExcludeSemantics(
@@ -212,6 +229,92 @@ class ReactionSummary extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Future<void> _pick(
+    BuildContext context,
+    WidgetRef ref,
+    String? current,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final emoji = await showModalBottomSheet<String>(
+      context: context,
+      builder: (_) => _EmojiPicker(current: current),
+    );
+    if (emoji == null) return;
+    final error = await ref
+        .read(reactionControllerProvider)
+        .choose(post, emoji);
+    if (error != null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+}
+
+class _EmojiPicker extends StatelessWidget {
+  const _EmojiPicker({this.current});
+
+  final String? current;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                for (final e in kReactionEmoji.entries)
+                  Semantics(
+                    button: true,
+                    selected: e.key == current,
+                    label: e.key == current
+                        ? 'Remove ${e.key}'
+                        : 'React ${e.key}',
+                    child: ExcludeSemantics(
+                      child: InkWell(
+                        key: Key('emoji-${e.key}'),
+                        customBorder: const CircleBorder(),
+                        onTap: () => Navigator.of(context).pop(e.key),
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: e.key == current
+                                ? scheme.primaryContainer
+                                : null,
+                          ),
+                          child: Text(
+                            e.value,
+                            style: const TextStyle(fontSize: 26),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (current != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Tap your reaction again to take it back',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

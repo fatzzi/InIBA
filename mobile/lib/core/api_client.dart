@@ -66,6 +66,11 @@ class ApiClient {
     return _decode(res);
   }
 
+  Future<Map<String, dynamic>> deleteJson(String path) async {
+    final req = http.Request('DELETE', uri(path))..headers.addAll(_headers);
+    return _send(req);
+  }
+
   /// Send a JSON body with [method] (e.g. PATCH).
   Future<Map<String, dynamic>> sendJson(String method, String path, Map<String, Object?> body) async {
     final req = http.Request(method, uri(path))

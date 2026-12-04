@@ -125,3 +125,64 @@ final feedControllerProvider =
 final postProvider = FutureProvider.autoDispose.family<Post, int>(
   (ref, postId) => ref.watch(feedRepositoryProvider).fetchPost(postId),
 );
+
+/// Reactions the student has just made, by post id (SCRUM-46). Feed cards and the full post view show these over
+/// the copy they loaded, so both stay in step. Cleared on pull-to-refresh, when the server's numbers win again.
+final reactionOverridesProvider = StateProvider<Map<int, ReactionState>>(
+  (_) => const {},
+);
+
+/// Reacts, changes or removes the caller's reaction, showing the result at once and undoing it if the call fails.
+class ReactionController {
+  ReactionController(this._ref);
+
+  final Ref _ref;
+  final Set<int> _busy = {};
+
+  /// Applies [emoji] to [post]; the same emoji as the current one removes it (API doc 5.2).
+  /// Returns an error message when the call failed (the change is rolled back), otherwise null.
+  Future<String?> choose(Post post, String emoji) async {
+    final id = post.postId;
+    if (!_busy.add(id)) return null; // ignore taps while the last one is in flight
+    final overrides = _ref.read(reactionOverridesProvider.notifier);
+    final before =
+        _ref.read(reactionOverridesProvider)[id] ??
+        ReactionState(
+          postId: id,
+          reactionCount: post.reactionCount,
+          yourReaction: post.yourReaction,
+        );
+    final removing = before.yourReaction == emoji;
+    void put(ReactionState s) =>
+        overrides.update((m) => {...m, id: s});
+    put(
+      ReactionState(
+        postId: id,
+        yourReaction: removing ? null : emoji,
+        reactionCount: before.reactionCount +
+            (removing ? -1 : (before.yourReaction == null ? 1 : 0)),
+      ),
+    );
+    try {
+      final repo = _ref.read(feedRepositoryProvider);
+      put(
+        removing
+            ? await repo.removeReaction(id)
+            : await repo.react(id, emoji),
+      );
+      return null;
+    } on ApiException catch (e) {
+      put(before);
+      return e.message;
+    } on Exception {
+      put(before);
+      return 'Could not save your reaction.';
+    } finally {
+      _busy.remove(id);
+    }
+  }
+}
+
+final reactionControllerProvider = Provider<ReactionController>(
+  ReactionController.new,
+);
