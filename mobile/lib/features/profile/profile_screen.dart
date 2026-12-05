@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api_client.dart';
+import '../feed/post_detail_screen.dart';
 import '../reports/report_flow.dart';
 import '../spotted/spotted_screen.dart';
+import 'timeline_view.dart';
 import 'edit_profile_screen.dart';
 import 'profile_model.dart';
 import 'profile_providers.dart';
@@ -79,7 +81,7 @@ class _ProfileBody extends StatefulWidget {
 }
 
 class _ProfileBodyState extends State<_ProfileBody> with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 2, vsync: this)..addListener(_onTab);
+  late final TabController _tabs = TabController(length: 3, vsync: this)..addListener(_onTab);
 
   void _onTab() {
     if (!_tabs.indexIsChanging) setState(() {});
@@ -102,12 +104,15 @@ class _ProfileBodyState extends State<_ProfileBody> with SingleTickerProviderSta
   @override
   Widget build(BuildContext context) {
     final data = widget.data;
+    final timelineTab = _tabs.index == 2;
     final photosTab = _tabs.index == 0;
-    final shown = [
-      for (final p in data.posts)
-        if (p.hasPhoto == photosTab) p,
-    ];
-    if (shown.isEmpty && data.isMore && !data.loadingMore && data.loadMoreError == null) {
+    final shown = timelineTab
+        ? const <PostThumb>[]
+        : [
+            for (final p in data.posts)
+              if (p.hasPhoto == photosTab) p,
+          ];
+    if (!timelineTab && shown.isEmpty && data.isMore && !data.loadingMore && data.loadMoreError == null) {
       // This tab has nothing loaded yet but more posts exist: keep fetching.
       WidgetsBinding.instance.addPostFrameCallback((_) => widget.onLoadMore());
     }
@@ -133,11 +138,13 @@ class _ProfileBodyState extends State<_ProfileBody> with SingleTickerProviderSta
               indicatorColor: scheme.onSurface,
               indicatorSize: TabBarIndicatorSize.tab,
               dividerColor: scheme.outlineVariant.withValues(alpha: 0.6),
-              tabs: const [Tab(text: 'Photos'), Tab(text: 'Text')],
+              tabs: const [Tab(text: 'Photos'), Tab(text: 'Text'), Tab(text: 'Timeline')],
             ),
           ),
         ),
-        if (shown.isEmpty && !data.isMore)
+        if (timelineTab)
+          TimelineSliver(studentId: data.profile.studentId)
+        else if (shown.isEmpty && !data.isMore)
           SliverPadding(
             padding: const EdgeInsets.all(32),
             sliver: SliverToBoxAdapter(
@@ -159,7 +166,7 @@ class _ProfileBodyState extends State<_ProfileBody> with SingleTickerProviderSta
               ),
               itemBuilder: (context, index) {
                 _maybeLoadMore(index, shown.length);
-                return _PostTile(post: shown[index]);
+                return PostTile(post: shown[index]);
               },
             ),
           )
@@ -176,7 +183,7 @@ class _ProfileBodyState extends State<_ProfileBody> with SingleTickerProviderSta
               },
             ),
           ),
-        SliverToBoxAdapter(child: _GridFooter(data: data, onLoadMore: widget.onLoadMore)),
+        if (!timelineTab) SliverToBoxAdapter(child: _GridFooter(data: data, onLoadMore: widget.onLoadMore)),
       ],
     );
   }
@@ -341,8 +348,9 @@ class _DashedBorderPainter extends CustomPainter {
   bool shouldRepaint(_DashedBorderPainter old) => old.color != color || old.radius != radius;
 }
 
-class _PostTile extends StatelessWidget {
-  const _PostTile({required this.post});
+/// A photo tile in the profile grid; also used for timeline rows.
+class PostTile extends StatelessWidget {
+  const PostTile({super.key, required this.post});
 
   final PostThumb post;
 
@@ -359,7 +367,7 @@ class _PostTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: Key('post-${post.postId}'),
-        onTap: () => _showSoon(context, 'Full post view is coming soon.'),
+        onTap: () => openPost(context, post.postId),
         child: mediaUrl(post.thumbnail) == null
             ? Center(child: placeholder)
             : Image.network(
@@ -390,7 +398,7 @@ class _TextPostCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: Key('post-${post.postId}'),
-        onTap: () => _showSoon(context, 'Full post view is coming soon.'),
+        onTap: () => openPost(context, post.postId),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           child: Text(textPostLabel(post.excerpt ?? ''), style: Theme.of(context).textTheme.bodyLarge),
@@ -457,10 +465,11 @@ class _ErrorView extends StatelessWidget {
   }
 }
 
-void _showSoon(BuildContext context, String message) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+/// Opens the full post view (SCRUM-41) for a post tapped in the grid, the text list or the timeline.
+void openPost(BuildContext context, int postId) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => PostDetailScreen(postId: postId)),
+  );
 }
 
 /// The profile API cuts post text at this many characters (backend `EXCERPT_LEN`).

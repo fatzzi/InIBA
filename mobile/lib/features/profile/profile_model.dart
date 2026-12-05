@@ -20,6 +20,44 @@ class PostThumb {
       );
 }
 
+/// One post in a day of the timeline (API doc 3.4): a thumbnail plus when it was posted.
+class TimelinePost extends PostThumb {
+  const TimelinePost({
+    required super.postId,
+    super.thumbnail,
+    super.excerpt,
+    required this.timestamp,
+  });
+
+  final DateTime timestamp;
+
+  factory TimelinePost.fromJson(Map<String, dynamic> json) => TimelinePost(
+        postId: json['postId'] as int,
+        thumbnail: json['thumbnail'] as String?,
+        excerpt: json['excerpt'] as String?,
+        timestamp: DateTime.parse(json['timestamp'] as String).toUtc(),
+      );
+}
+
+/// One day of a student's timeline. [date] is the campus-time calendar day.
+class TimelineDay {
+  const TimelineDay({required this.date, required this.posts});
+
+  final DateTime date;
+  final List<TimelinePost> posts;
+
+  factory TimelineDay.fromJson(Map<String, dynamic> json) {
+    final d = DateTime.parse(json['date'] as String);
+    return TimelineDay(
+      date: DateTime(d.year, d.month, d.day),
+      posts: [
+        for (final p in (json['posts'] as List? ?? const []))
+          TimelinePost.fromJson(p as Map<String, dynamic>),
+      ],
+    );
+  }
+}
+
 /// One page of a paged list: `{isMore, items[]}` (API doc 1.2).
 class PagedList<T> {
   const PagedList({required this.items, required this.isMore});
