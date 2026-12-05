@@ -54,6 +54,37 @@ class Author {
   );
 }
 
+/// One comment on a post (API doc 5.3, 5.4).
+class Comment {
+  const Comment({
+    required this.commentId,
+    required this.postId,
+    required this.author,
+    required this.text,
+    required this.timestamp,
+  });
+
+  final int commentId;
+  final int postId;
+  final Author author;
+  final String text;
+  final DateTime timestamp;
+
+  factory Comment.fromJson(Map<String, dynamic> json) => Comment(
+    commentId: json['commentId'] as int,
+    postId: json['postId'] as int,
+    author: Author.fromJson(json['author'] as Map<String, dynamic>),
+    text: json['text'] as String,
+    timestamp: DateTime.parse(json['timestamp'] as String).toUtc(),
+  );
+
+  static PagedList<Comment> pageFromJson(Map<String, dynamic> json) =>
+      PagedList.fromJson(json, Comment.fromJson);
+}
+
+/// Longest comment the API accepts (API doc 5.3).
+const kCommentMax = 300;
+
 /// A preset campus zone (API doc 4.6).
 class Zone {
   const Zone({required this.tagId, required this.zoneName});

@@ -3,6 +3,7 @@ import 'feed_filters.dart';
 import 'feed_model.dart';
 
 const kFeedPageSize = 20;
+const kCommentPageSize = 20;
 
 abstract class FeedRepository {
   /// One page of the main feed, newest first (API doc 4.1). A 403 means the feed is locked until the
@@ -24,6 +25,16 @@ abstract class FeedRepository {
 
   /// Take back your reaction (API doc 5.2).
   Future<ReactionState> removeReaction(int postId);
+
+  /// One page of a post's comments, oldest first (API doc 5.4).
+  Future<PagedList<Comment>> fetchComments(
+    int postId, {
+    required int offset,
+    int limit = kCommentPageSize,
+  });
+
+  /// Adds a comment (API doc 5.3); the server trims the text and rejects empty or over-long ones.
+  Future<Comment> addComment(int postId, String text);
 }
 
 class HttpFeedRepository implements FeedRepository {
@@ -69,6 +80,24 @@ class HttpFeedRepository implements FeedRepository {
   Future<ReactionState> removeReaction(int postId) async =>
       ReactionState.fromJson(
         await _api.deleteJson('/posts/$postId/reactions'),
+      );
+
+  @override
+  Future<PagedList<Comment>> fetchComments(
+    int postId, {
+    required int offset,
+    int limit = kCommentPageSize,
+  }) async => Comment.pageFromJson(
+    await _api.getJson(
+      '/posts/$postId/comments',
+      query: {'offset': offset, 'limit': limit},
+    ),
+  );
+
+  @override
+  Future<Comment> addComment(int postId, String text) async =>
+      Comment.fromJson(
+        await _api.sendJson('POST', '/posts/$postId/comments', {'text': text}),
       );
 }
 
@@ -251,5 +280,45 @@ class FakeFeedRepository implements FeedRepository {
     }
     final p = _withReaction(i, -1, null);
     return ReactionState(postId: postId, reactionCount: p.reactionCount);
+  }
+
+  /// Comments by post id, oldest first. Seed it in a test to start with a thread.
+  final Map<int, List<Comment>> comments = {};
+
+  /// When set, only comment calls throw this.
+  ApiException? failCommentsWith;
+
+  @override
+  Future<PagedList<Comment>> fetchComments(
+    int postId, {
+    required int offset,
+    int limit = kCommentPageSize,
+  }) async {
+    await _wait();
+    if (failCommentsWith != null) throw failCommentsWith!;
+    _index(postId);
+    final all = comments[postId] ?? const <Comment>[];
+    final end = (offset + limit).clamp(0, all.length);
+    return PagedList(
+      items: all.sublist(offset.clamp(0, end), end),
+      isMore: end < all.length,
+    );
+  }
+
+  @override
+  Future<Comment> addComment(int postId, String text) async {
+    await _wait();
+    if (failCommentsWith != null) throw failCommentsWith!;
+    _index(postId);
+    final list = comments.putIfAbsent(postId, () => []);
+    final c = Comment(
+      commentId: 1000 + list.length,
+      postId: postId,
+      author: const Author(studentId: 1, name: 'Fatima K.'),
+      text: text.trim(),
+      timestamp: DateTime.now().toUtc(),
+    );
+    list.add(c);
+    return c;
   }
 }

@@ -83,6 +83,7 @@ class FeedScreen extends ConsumerWidget {
       data: (data) => RefreshIndicator(
         onRefresh: () {
           ref.read(reactionOverridesProvider.notifier).state = const {};
+          ref.read(commentsAddedProvider.notifier).state = const {};
           return ref.refresh(feedControllerProvider.future);
         },
         child: data.posts.isEmpty
