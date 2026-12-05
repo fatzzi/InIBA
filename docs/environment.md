@@ -27,6 +27,10 @@ uvicorn app.main:app --reload
 
 Open http://localhost:8000/health (returns `{"status":"ok"}`) and http://localhost:8000/docs.
 
+The seed (SCRUM-18) adds the campus zones and societies, and with `SEED_PASSWORD` set, an admin plus 8 sample
+students across batches, departments and societies, each with a few zone-tagged text posts. Every sample account
+(e.g. `sara.a@khi.iba.edu.pk`, `admin@khi.iba.edu.pk`) logs in with `SEED_PASSWORD`. Re-running it adds nothing.
+
 Without Docker, leave `DATABASE_URL` unset and the app falls back to a local SQLite file (`iniba_dev.db`), which is fine for day-to-day work. Postgres is the target for hosting.
 
 Run the tests: `pytest -q` (uses in-memory SQLite, needs no database).
@@ -55,8 +59,10 @@ Users never get any keys: the database URL and storage key exist only in the Ren
    `postgresql+psycopg://`, the Supabase URL and `service_role` key, the SMTP details). `JWT_SECRET` is generated.
 4. Deploy. The container runs `alembic upgrade head` on every start, so the schema is created and kept current.
    Check `https://<your-service>.onrender.com/health`.
-5. Optional sample data: run `python -m scripts.seed` once from a laptop whose `.env` points at the Supabase
-   `DATABASE_URL` (the seed is idempotent).
+5. Seed data: the container runs `python -m scripts.seed` on every start (after the migrations), so the shared
+   database always has the campus zones and societies. For the demo accounts and posts too, add a long random
+   `SEED_PASSWORD` in Render > Environment and redeploy; the sample accounts all log in with it, so keep it private.
+   A failed seed is logged and the API starts anyway.
 
 With `ENVIRONMENT=production` the API **refuses to start** if the JWT secret is weak, the database is SQLite,
 images would go to the container's disk (wiped on every redeploy), or SMTP is missing; the log names the problem.

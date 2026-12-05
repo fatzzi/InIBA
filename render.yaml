@@ -27,6 +27,8 @@ services:
         value: media
       - key: ALLOWED_EMAIL_DOMAIN
         value: khi.iba.edu.pk
+      - key: SEED_PASSWORD # optional (SCRUM-18): set a long random value to add the demo accounts and posts
+        sync: false
       - key: SMTP_HOST # e.g. smtp.gmail.com with an app password, or smtp-relay.brevo.com
         sync: false
       - key: SMTP_PORT
