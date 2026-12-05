@@ -127,6 +127,7 @@ class Comment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     post: Mapped[Post] = relationship(back_populates="comments")
+    author: Mapped[Student] = relationship()
 
 
 class Report(Base):

@@ -7,6 +7,7 @@ import '../profile/edit_profile_screen.dart' show ProfileAvatar;
 import '../profile/profile_screen.dart';
 import '../reports/report_flow.dart';
 import 'feed_model.dart';
+import 'comments_screen.dart';
 import 'feed_providers.dart';
 
 /// One post in the feed (SCRUM-41, wireframe 2-1): author, time, back and front photos, caption, zone tag and
@@ -168,7 +169,7 @@ class ZoneChip extends StatelessWidget {
 }
 
 /// Reaction button and comment count (SCRUM-46). Tapping the reaction button opens the six emoji; picking one
-/// reacts, picking your own again takes it back. Opening comments is a separate story.
+/// reacts, picking your own again takes it back. Tapping the comment count opens the thread (SCRUM-47).
 class ReactionSummary extends ConsumerWidget {
   const ReactionSummary({super.key, required this.post});
 
@@ -186,6 +187,9 @@ class ReactionSummary extends ConsumerWidget {
     final count = shown?.reactionCount ?? post.reactionCount;
     final reaction = shown != null ? shown.yourReaction : post.yourReaction;
     final mine = kReactionEmoji[reaction];
+    final comments =
+        post.commentCount +
+        ref.watch(commentsAddedProvider.select((m) => m[post.postId] ?? 0));
     return Row(
       key: const Key('reaction-row'),
       children: [
@@ -213,18 +217,31 @@ class ReactionSummary extends ConsumerWidget {
         ),
         const SizedBox(width: 14),
         Semantics(
-          label: '${post.commentCount} comments',
+          button: true,
+          label: '$comments comments. Double tap to open',
           child: ExcludeSemantics(
-            child: Row(
-              children: [
-                Icon(
-                  Icons.chat_bubble_outline,
-                  size: 16,
-                  color: theme.colorScheme.onSurfaceVariant,
+            child: InkWell(
+              key: const Key('comments-button'),
+              borderRadius: BorderRadius.circular(999),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => CommentsScreen(post: post),
                 ),
-                const SizedBox(width: 4),
-                Text('${post.commentCount}', style: muted),
-              ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.chat_bubble_outline,
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                    Text('$comments', key: const Key('comment-count'), style: muted),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
