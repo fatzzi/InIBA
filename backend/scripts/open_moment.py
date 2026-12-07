@@ -21,8 +21,9 @@ def main() -> None:
         for student in db.scalars(select(Student)).all():
             window = window_for_today(db, student, now)
             window.opens_at, window.closes_at = now, now + timedelta(seconds=seconds)
+            window.notified_at = None  # SCRUM-82: the push checker sends the notification again
         db.commit()
-    print(f"IBA Moment open for {seconds} seconds.")
+    print(f"IBA Moment open for {seconds} seconds. Phones get the push within the next check (MOMENT_PUSH_INTERVAL_SECONDS).")
 
 
 if __name__ == "__main__":

@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     moment_earliest: time = time(9, 0)
     moment_latest: time = time(21, 0)
     moment_duration_seconds: int = 120
+    # SCRUM-82: push "your IBA Moment is open". FIREBASE_CREDENTIALS is the Firebase service-account JSON (the whole
+    # file's contents; secret, .env / Render only). Empty = dev mode: the push is written to the log instead.
+    firebase_credentials: str = ""
+    # How often the API checks for windows that just opened. 0 turns the checker off (tests do this).
+    moment_push_interval_seconds: int = 30
 
     @model_validator(mode="after")
     def _moment_hours_fit(self) -> "Settings":
