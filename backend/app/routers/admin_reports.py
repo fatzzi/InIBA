@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 # CHANGE THESE imports to match your project
 from app.db import Base, get_db
 from app.security import get_current_user
-from app.models import Post, Report as ExistingReport, Student as User
+from app.models import Post, Report, Report as ExistingReport, Student as User
 # ---------- Table (move to your models file if you prefer) ----------
 #class Report(Base):
     ##__tablename__ = "reports"
