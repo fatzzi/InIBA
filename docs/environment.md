@@ -110,9 +110,10 @@ prints `[DEV PUSH] ...` instead of sending, and the app just doesn't register fo
 
 ### Testing it
 
-Log in on the phone (it asks to allow notifications), then open everyone's window now:
-`python -m scripts.open_moment` (from `backend/`, with `.env` pointing at the database the API uses). The push
-arrives within 30 s; tap it to open the capture. Logging out removes the phone, so it gets no more pushes.
+Log in on the phone (it asks to allow notifications), then open your own window now:
+`python -m scripts.open_moment you@khi.iba.edu.pk` (from `backend/`, with `.env` pointing at the database the API
+uses). The push arrives within 30 s; tap it to open the capture. Logging out removes the phone, so it gets no more
+pushes. Only use `--all` on a local database: on the shared one it pushes every student's phone.
 
 ## Mobile
 

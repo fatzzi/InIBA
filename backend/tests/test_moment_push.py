@@ -236,3 +236,31 @@ def test_without_credentials_pushes_are_only_printed(capsys):
     assert isinstance(sender, LogPushSender)
     assert sender.send(["t"], PushMessage("Open!", "b", {"type": "iba_moment"})) == []
     assert "[DEV PUSH] Open! -> 1 device(s)" in capsys.readouterr().out
+
+
+# ---------- scripts/open_moment ----------
+
+
+def test_open_moment_for_one_student_only(db_session):
+    from scripts.open_moment import open_moment
+
+    sara, ali = make_student(db_session), make_student(db_session, email="ali@khi.iba.edu.pk")
+    assert open_moment(db_session, " Sara.A@khi.iba.edu.pk ", 120) == 1
+
+    windows = {w.student_id: w for w in db_session.scalars(select(MomentWindow))}
+    assert set(windows) == {sara.id}  # Ali untouched: no surprise push to the rest of the team
+    assert windows[sara.id].notified_at is None
+
+
+def test_open_moment_unknown_email_opens_nothing(db_session):
+    from scripts.open_moment import open_moment
+
+    make_student(db_session)
+    assert open_moment(db_session, "nobody@khi.iba.edu.pk", 120) == 0
+    assert db_session.scalar(select(func.count()).select_from(MomentWindow)) == 0
+
+
+def test_open_moment_needs_an_email_or_all():
+    from scripts.open_moment import main
+
+    assert main([]) == 1  # prints the usage, opens nothing
