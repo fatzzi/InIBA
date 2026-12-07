@@ -79,6 +79,42 @@ Share the APK (or later publish it); anyone with an `@khi.iba.edu.pk` email can 
   before a public launch or the demo.
 - Supabase's free plan pauses a project after a week with no activity; open the dashboard to resume it.
 
+## IBA Moment push notifications (SCRUM-82)
+
+When a student's own IBA Moment window opens, the API pushes "Your IBA Moment is open!" to their phone through
+Firebase Cloud Messaging; tapping it opens the 2-minute capture. Without Firebase everything still works: the API
+prints `[DEV PUSH] ...` instead of sending, and the app just doesn't register for pushes.
+
+### One-time setup (one person)
+
+1. **Firebase project:** console.firebase.google.com > Add project (Analytics not needed). Then **Add app > Android**
+   with package name `pk.edu.iba.iniba`. Skip the "download google-services.json" and SDK steps.
+2. **App settings:** Project settings > General > Your apps > the Android app. Create `mobile/firebase.json`
+   (ignored by git) with:
+   ```json
+   {
+     "FIREBASE_API_KEY": "<Web API key / current_key>",
+     "FIREBASE_APP_ID": "<App ID, 1:...:android:...>",
+     "FIREBASE_SENDER_ID": "<Project number / Sender ID>",
+     "FIREBASE_PROJECT_ID": "<Project ID>"
+   }
+   ```
+   Build with it: `flutter build apk --release --dart-define=API_BASE_URL=https://iniba-api.onrender.com --dart-define-from-file=firebase.json`
+   (same for `flutter run`).
+3. **Server key:** Project settings > Service accounts > **Generate new private key**. This JSON file is a secret:
+   never commit it. In Render > iniba-api > Environment add `FIREBASE_CREDENTIALS` and paste the whole file's
+   contents as the value. For a laptop, put it in `backend/.env` on one line.
+4. **Keep the API awake:** the push checker runs inside the API every 30 s, but Render's free plan sleeps after
+   15 min with no requests. Add a free uptime monitor (e.g. UptimeRobot, HTTP, every 5 minutes) on
+   `https://iniba-api.onrender.com/health`.
+
+### Testing it
+
+Log in on the phone (it asks to allow notifications), then open your own window now:
+`python -m scripts.open_moment you@khi.iba.edu.pk` (from `backend/`, with `.env` pointing at the database the API
+uses). The push arrives within 30 s; tap it to open the capture. Logging out removes the phone, so it gets no more
+pushes. Only use `--all` on a local database: on the shared one it pushes every student's phone.
+
 ## Mobile
 
 ```bash

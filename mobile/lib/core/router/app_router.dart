@@ -7,6 +7,8 @@ import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/profile_setup_screen.dart';
 import '../../features/auth/presentation/screens/signup_screen.dart';
 import '../../features/auth/presentation/screens/verify_otp_screen.dart';
+import '../../features/moment/moment_launch_screen.dart';
+import '../../features/push/push_controller.dart' show kMomentRoute;
 import '../../features/settings/settings_screen.dart';
 import '../../features/spotted/spotted_screen.dart';
 import '../../screens/home_shell.dart';
@@ -63,6 +65,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(path: '/spotted', builder: (_, _) => const SpottedScreen()), // SCRUM-38
       GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
+      // SCRUM-82: a tapped "Your IBA Moment is open" notification lands here.
+      GoRoute(path: kMomentRoute, builder: (_, _) => const MomentLaunchScreen()),
     ],
   );
 });
