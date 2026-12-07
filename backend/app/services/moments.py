@@ -1,13 +1,14 @@
 """Daily IBA Moment (SCRUM-42, API doc 4.2): one random window per student per campus day.
 
 Each student gets their own time, so students are not all notified at once (test strategy CONT-05). The row in
-`moment_windows` is created the first time it is needed (status check, Moment post, or the push scheduler of SCRUM-43
-calling `window_for_today` for each student). Nothing reveals the time before the window opens.
+`moment_windows` is created the first time it is needed (status check, Moment post, or the push checker of SCRUM-82,
+`notify_open_windows`, for each student with a registered phone). Nothing reveals the time before the window opens.
 """
 
 import math
 import secrets
 from datetime import datetime, time, timedelta, timezone
+from typing import TYPE_CHECKING
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -18,6 +19,9 @@ from app.config import Settings, get_settings
 from app.models import MomentWindow, Post, Student
 from app.schemas.moments import MomentStatus
 from app.services.profile import CAMPUS_TZ
+
+if TYPE_CHECKING:
+    from app.services.push import PushSender
 
 
 def utc_now() -> datetime:
@@ -109,3 +113,43 @@ def require_moment_allowed(db: Session, student: Student, now: datetime) -> None
         return
     db.rollback()
     raise refusal
+
+
+def notify_open_windows(db: Session, now: datetime, sender: "PushSender") -> int:
+    """SCRUM-82: push "your IBA Moment is open" to every student whose own window is open right now.
+
+    Runs every few seconds (app/scheduler.py). Only students with a registered phone are looked at; each window is
+    pushed at most once (`notified_at`), and a window that already closed is never pushed late. Tokens Firebase
+    reports as dead are deleted. Returns how many students were notified.
+    """
+    from app.models import DeviceToken
+    from app.services.push import moment_message
+
+    now = _as_utc(now)
+    student_ids = select(DeviceToken.student_id).distinct()
+    students = db.scalars(
+        select(Student).where(
+            Student.id.in_(student_ids), Student.is_verified.is_(True), Student.is_suspended.is_(False)
+        )
+    ).all()
+
+    notified = 0
+    for student in students:
+        window = window_for_today(db, student, now)
+        if window.notified_at is not None or not (_as_utc(window.opens_at) <= now < _as_utc(window.closes_at)):
+            continue
+        if _posted_today(db, student, now, moments_only=True):
+            window.notified_at = now  # nothing to remind them of
+            db.commit()
+            continue
+        devices = db.scalars(select(DeviceToken).where(DeviceToken.student_id == student.id)).all()
+        # Mark first: if sending is slow or the process stops, a student is never pushed twice.
+        window.notified_at = now
+        db.commit()
+        dead = set(sender.send([d.token for d in devices], moment_message(_as_utc(window.closes_at).isoformat())))
+        for device in devices:
+            if device.token in dead:
+                db.delete(device)
+        db.commit()
+        notified += 1
+    return notified

@@ -341,6 +341,66 @@ void main() {
       expect(find.byKey(const Key('zone-1')), findsOneWidget);
     });
   });
+
+  // SCRUM-31 (FR 9): a friendly empty message that says what to try next.
+  group('empty state when filters find nothing', () {
+    testWidgets('one filter: suggests clearing it or posting', (tester) async {
+      await pumpFeed(tester);
+      await openSheet(tester);
+      await pick(tester, find.byKey(const Key('zone-4'))); // Hostel: no sample posts
+      await showResults(tester);
+
+      expect(find.byKey(const Key('feed-filtered-empty')), findsOneWidget);
+      expect(
+        find.text('No posts here yet. Clear the filter to see everything, or be the first to post.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('feed-list')), findsNothing); // not a blank list
+    });
+
+    testWidgets('several filters: suggests removing one; removing a chip retries', (tester) async {
+      final repo = await pumpFeed(tester);
+      await openSheet(tester);
+      await pick(tester, find.byKey(const Key('zone-4')));
+      await pick(tester, find.byKey(const Key('my-batch')));
+      await showResults(tester);
+
+      expect(
+        find.text('No posts match all 2 filters yet. Try removing one, or clear them to see everything.'),
+        findsOneWidget,
+      );
+
+      // Following the advice: remove the Hostel chip, keep My batch.
+      await tester.tap(find.byTooltip('Remove Hostel'));
+      await tester.pumpAndSettle();
+      expect(repo.requestedFilters.last.zone, isNull);
+      expect(repo.requestedFilters.last.count, 1);
+    });
+
+    testWidgets('Post something shows when the feed can open the Post tab', (tester) async {
+      var opened = false;
+      tester.view.physicalSize = const Size(1170, 2532); // 390 x 844, like pumpFeed
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            feedRepositoryProvider.overrideWithValue(FakeFeedRepository(latency: Duration.zero)),
+            profileRepositoryProvider.overrideWithValue(FakeProfileRepository(latency: Duration.zero)),
+            currentStudentIdProvider.overrideWithValue(1),
+          ],
+          child: MaterialApp(home: FeedScreen(onCreatePost: () => opened = true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await openSheet(tester);
+      await pick(tester, find.byKey(const Key('zone-4')));
+      await showResults(tester);
+
+      await tester.tap(find.text('Post something'));
+      expect(opened, isTrue);
+    });
+  });
 }
 
 class _ZonesFailOnce extends FakeFeedRepository {

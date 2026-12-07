@@ -106,10 +106,26 @@ class FeedScreen extends ConsumerWidget {
                         title: filters.zone == null
                             ? 'Nothing matches these filters'
                             : 'Quiet in the ${filters.zone!.zoneName} today',
-                        message: 'No posts match all of your filters yet. Be the first?',
-                        action: OutlinedButton(
-                          onPressed: clearFilters,
-                          child: const Text('Clear filters'),
+                        // SCRUM-31 (FR 9): say what to try next, not just that nothing matched.
+                        message: filters.count > 1
+                            ? 'No posts match all ${filters.count} filters yet. Try removing one, '
+                                'or clear them to see everything.'
+                            : 'No posts here yet. Clear the filter to see everything, or be the first to post.',
+                        action: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            OutlinedButton(
+                              onPressed: clearFilters,
+                              child: const Text('Clear filters'),
+                            ),
+                            if (onCreatePost != null)
+                              TextButton(
+                                onPressed: onCreatePost,
+                                child: const Text('Post something'),
+                              ),
+                          ],
                         ),
                       ),
               )

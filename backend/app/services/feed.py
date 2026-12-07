@@ -39,7 +39,8 @@ def feed_query(filters: FeedFilters = NO_FILTERS) -> Select:
     query = (
         select(Post)
         .join(Post.author)
-        .where(Post.is_removed.is_(False), Student.is_verified.is_(True))
+        # API doc 6.2: a removed post and a suspended student's posts are hidden from the feed.
+        .where(Post.is_removed.is_(False), Student.is_verified.is_(True), Student.is_suspended.is_(False))
         .options(joinedload(Post.author), joinedload(Post.location_tag))
         .order_by(Post.created_at.desc(), Post.id.desc())
     )

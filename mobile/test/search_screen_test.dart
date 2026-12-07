@@ -147,6 +147,37 @@ void main() {
     expect(find.text('Hamza K.'), findsNothing);
   });
 
+  // SCRUM-31 (FR 9): a friendly empty message that says what to try next.
+  testWidgets('no matches suggests what to try next', (tester) async {
+    await pumpSearch(tester);
+    await type(tester, 'zzz');
+
+    expect(find.byKey(const Key('search-empty')), findsOneWidget);
+    expect(find.text('No students match "zzz".'), findsOneWidget);
+    expect(find.text('Check the spelling, try just a first name, or search by batch, like 2027.'), findsOneWidget);
+  });
+
+  testWidgets('Clear search on the empty state goes back to the start hint', (tester) async {
+    await pumpSearch(tester);
+    await type(tester, 'zzz');
+
+    await tester.tap(find.text('Clear search'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Start typing to find a student.'), findsOneWidget);
+    expect(find.byKey(const Key('search-empty')), findsNothing);
+    expect(tester.widget<TextField>(find.byKey(const Key('search-field'))).controller!.text, isEmpty);
+  });
+
+  testWidgets('trying a batch after an empty search finds students', (tester) async {
+    await pumpSearch(tester);
+    await type(tester, 'zzz');
+    await type(tester, '2027');
+
+    expect(find.byKey(const Key('search-empty')), findsNothing);
+    expect(find.byKey(const Key('search-result-2')), findsOneWidget);
+  });
+
   test('StudentResult reads the API JSON', () {
     final s = StudentResult.fromJson({
       'studentId': 12,
