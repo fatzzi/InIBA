@@ -15,6 +15,26 @@ const kReactionEmoji = <String, String>{
   'clap': '👏',
 };
 
+/// The caller's reaction state for one post, as returned by `POST/DELETE /posts/{postId}/reactions`
+/// (API doc 5.1, 5.2).
+class ReactionState {
+  const ReactionState({
+    required this.postId,
+    required this.reactionCount,
+    this.yourReaction,
+  });
+
+  final int postId;
+  final int reactionCount;
+  final String? yourReaction;
+
+  factory ReactionState.fromJson(Map<String, dynamic> json) => ReactionState(
+    postId: json['postId'] as int,
+    reactionCount: json['reactionCount'] as int? ?? 0,
+    yourReaction: json['yourReaction'] as String?,
+  );
+}
+
 /// Posts and comments embed their author so the feed needs no extra profile calls.
 class Author {
   const Author({

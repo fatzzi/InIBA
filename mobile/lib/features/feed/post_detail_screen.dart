@@ -24,7 +24,10 @@ class PostDetailScreen extends ConsumerWidget {
     Widget body;
     if (post != null) {
       body = RefreshIndicator(
-        onRefresh: () => ref.refresh(postProvider(postId).future),
+        onRefresh: () {
+          ref.read(reactionOverridesProvider.notifier).state = const {};
+          return ref.refresh(postProvider(postId).future);
+        },
         child: _PostBody(post: post),
       );
     } else if (state.hasError) {

@@ -39,6 +39,16 @@ class PostOut(_Camel):
     your_reaction: str | None
 
 
+class ReactionIn(_Camel):
+    emoji: str
+
+
+class ReactionOut(_Camel):
+    post_id: int
+    reaction_count: int
+    your_reaction: str | None
+
+
 class Zones(_Camel):
     items: list[LocationTagOut]
 

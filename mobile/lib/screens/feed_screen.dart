@@ -81,7 +81,10 @@ class FeedScreen extends ConsumerWidget {
         );
       },
       data: (data) => RefreshIndicator(
-        onRefresh: () => ref.refresh(feedControllerProvider.future),
+        onRefresh: () {
+          ref.read(reactionOverridesProvider.notifier).state = const {};
+          return ref.refresh(feedControllerProvider.future);
+        },
         child: data.posts.isEmpty
             ? _ScrollableMessage(
                 child: filters.isEmpty
