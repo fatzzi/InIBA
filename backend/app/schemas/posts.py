@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 CONTENT_MAX = 300
+COMMENT_MAX = 300  # API doc 5.3
 
 
 class _Camel(BaseModel):
@@ -47,6 +48,24 @@ class ReactionOut(_Camel):
     post_id: int
     reaction_count: int
     your_reaction: str | None
+
+
+class CommentIn(_Camel):
+    text: str
+
+
+class CommentOut(_Camel):
+    comment_id: int
+    post_id: int
+    student_id: int
+    author: Author
+    text: str
+    timestamp: datetime
+
+
+class CommentPage(_Camel):
+    is_more: bool
+    items: list[CommentOut]
 
 
 class Zones(_Camel):
