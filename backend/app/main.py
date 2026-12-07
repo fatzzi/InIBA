@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.routers import admin  # SCRUM-53
 from app.db import get_db
 from app.errors import install_error_handlers
 from app.routers import auth, feed, highlights, locations, moments, posts, profile
@@ -38,6 +39,7 @@ app.include_router(feed.router)
 app.include_router(moments.router)
 app.include_router(highlights.router)
 app.include_router(locations.router)
+app.include_router(admin.router)  # SCRUM-53: /admin/reports, /admin/reports/{id}/decision, /admin/review
 app.include_router(notifications.router)  # SCRUM-82: POST/DELETE /notifications/device-token
 
 # Local image storage (see app/storage.py). A cloud store will serve its own URLs instead.
