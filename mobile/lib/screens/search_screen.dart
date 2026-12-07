@@ -157,7 +157,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       );
     }
     if (_results.isEmpty) {
-      return _Message(icon: Icons.search_off, text: 'No students match "$_query".');
+      // SCRUM-31 (FR 9): a friendly empty state that says what to try next.
+      return _Message(
+        key: const Key('search-empty'),
+        icon: Icons.search_off,
+        text: 'No students match "$_query".',
+        hint: 'Check the spelling, try just a first name, or search by batch, like 2027.',
+        action: OutlinedButton(onPressed: _clear, child: const Text('Clear search')),
+      );
     }
 
     return NotificationListener<ScrollNotification>(
@@ -192,10 +199,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 }
 
 class _Message extends StatelessWidget {
-  const _Message({required this.icon, required this.text, this.action});
+  const _Message({super.key, required this.icon, required this.text, this.hint, this.action});
 
   final IconData icon;
   final String text;
+
+  /// A smaller second line, e.g. what to try next.
+  final String? hint;
   final Widget? action;
 
   @override
@@ -209,6 +219,14 @@ class _Message extends StatelessWidget {
             Icon(icon, size: 56, color: Theme.of(context).colorScheme.outline),
             const SizedBox(height: 12),
             Text(text, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
+            if (hint != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                hint!,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.outline),
+              ),
+            ],
             if (action != null) ...[const SizedBox(height: 16), action!],
           ],
         ),

@@ -199,3 +199,5 @@ class MomentWindow(Base):
     day: Mapped[date] = mapped_column(Date)
     opens_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # SCRUM-82: set once the "your IBA Moment is open" push was sent, so it goes out only once per day.
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
