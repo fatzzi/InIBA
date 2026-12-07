@@ -186,3 +186,103 @@ class ReactionController {
 final reactionControllerProvider = Provider<ReactionController>(
   ReactionController.new,
 );
+
+/// Comments the student has added this session, by post id (SCRUM-47), so the count on the card and the full
+/// post view goes up at once. Cleared on pull-to-refresh, when the server's count wins again.
+final commentsAddedProvider = StateProvider<Map<int, int>>((_) => const {});
+
+class CommentsState {
+  const CommentsState({
+    required this.comments,
+    required this.isMore,
+    this.loadingMore = false,
+    this.loadMoreError,
+  });
+
+  final List<Comment> comments;
+  final bool isMore;
+  final bool loadingMore;
+  final String? loadMoreError;
+
+  CommentsState copyWith({
+    List<Comment>? comments,
+    bool? isMore,
+    bool? loadingMore,
+    String? loadMoreError,
+    bool clearError = false,
+  }) => CommentsState(
+    comments: comments ?? this.comments,
+    isMore: isMore ?? this.isMore,
+    loadingMore: loadingMore ?? this.loadingMore,
+    loadMoreError: clearError ? null : (loadMoreError ?? this.loadMoreError),
+  );
+}
+
+/// A post's comment thread, oldest first, loaded a page at a time (SCRUM-47).
+class CommentsController
+    extends AutoDisposeFamilyAsyncNotifier<CommentsState, int> {
+  @override
+  Future<CommentsState> build(int arg) async {
+    final page = await ref
+        .watch(feedRepositoryProvider)
+        .fetchComments(arg, offset: 0);
+    return CommentsState(comments: page.items, isMore: page.isMore);
+  }
+
+  Future<void> loadMore() async {
+    final current = state.valueOrNull;
+    if (current == null || !current.isMore || current.loadingMore) return;
+    state = AsyncData(current.copyWith(loadingMore: true, clearError: true));
+    try {
+      final page = await ref
+          .read(feedRepositoryProvider)
+          .fetchComments(arg, offset: current.comments.length);
+      final seen = {for (final c in current.comments) c.commentId};
+      state = AsyncData(
+        current.copyWith(
+          comments: [
+            ...current.comments,
+            ...page.items.where((c) => !seen.contains(c.commentId)),
+          ],
+          isMore: page.isMore,
+          loadingMore: false,
+          clearError: true,
+        ),
+      );
+    } on Exception catch (e) {
+      state = AsyncData(
+        current.copyWith(
+          loadingMore: false,
+          loadMoreError: e is ApiException
+              ? e.message
+              : 'Could not load more comments.',
+        ),
+      );
+    }
+  }
+
+  /// Posts [text]; on success it joins the end of the thread and the post's count goes up.
+  /// Returns an error message when it failed (nothing changes), otherwise null.
+  Future<String?> add(String text) async {
+    try {
+      final c = await ref.read(feedRepositoryProvider).addComment(arg, text);
+      final current = state.valueOrNull;
+      if (current != null) {
+        state = AsyncData(
+          current.copyWith(comments: [...current.comments, c]),
+        );
+      }
+      ref
+          .read(commentsAddedProvider.notifier)
+          .update((m) => {...m, arg: (m[arg] ?? 0) + 1});
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } on Exception {
+      return 'Could not post your comment.';
+    }
+  }
+}
+
+final commentsControllerProvider = AsyncNotifierProvider.autoDispose
+    .family<CommentsController, CommentsState, int>(CommentsController.new);

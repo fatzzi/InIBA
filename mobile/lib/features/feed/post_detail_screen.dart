@@ -26,6 +26,7 @@ class PostDetailScreen extends ConsumerWidget {
       body = RefreshIndicator(
         onRefresh: () {
           ref.read(reactionOverridesProvider.notifier).state = const {};
+          ref.read(commentsAddedProvider.notifier).state = const {};
           return ref.refresh(postProvider(postId).future);
         },
         child: _PostBody(post: post),
