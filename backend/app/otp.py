@@ -1,12 +1,16 @@
 """One-time codes for email verification.
 
-SCRUM-19 creates and hashes the 6-digit code. SCRUM-20 sends it via SMTP (with a
-dev print fallback when SMTP_HOST is empty) and enforces the resend cooldown (429).
+SCRUM-19 creates and hashes the 6-digit code. SCRUM-20 sends it by email and enforces the resend
+cooldown (429). Email goes through Brevo's HTTP API when BREVO_API_KEY is set, else SMTP when SMTP_HOST
+is set, else (dev) the code is printed in the server log.
 """
 
+import json
 import math
 import secrets
 import smtplib
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
@@ -96,8 +100,42 @@ def verify_otp_code(db: Session, student: Student, code: str) -> None:
         raise HTTPException(400, "Invalid verification code")
 
     db.delete(otp)
+BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email"
+
+# The app waits 10 s for an answer, so give up on the email provider before that and return a clear 503.
+EMAIL_TIMEOUT_SECONDS = 8
+
+
+def _send_with_brevo(settings, email: str, code: str) -> None:
+    """Brevo transactional email API. Uses the API key (xkeysib-...), not an SMTP key."""
+    body = {
+        "sender": {"name": settings.email_from_name, "email": settings.smtp_from_email},
+        "to": [{"email": email}],
+        "subject": "Your InIBA verification code",
+        "textContent": (
+            f"Your InIBA verification code is {code}. It expires in {settings.otp_expire_minutes} minutes."
+        ),
+    }
+    request = urllib.request.Request(
+        BREVO_SEND_URL,
+        data=json.dumps(body).encode(),
+        method="POST",
+        headers={"api-key": settings.brevo_api_key, "Content-Type": "application/json", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=EMAIL_TIMEOUT_SECONDS) as response:
+            if response.status >= 300:
+                raise HTTPException(503, "Could not send verification email")
+    except (urllib.error.URLError, OSError):
+        # HTTPError (bad key 401, unverified sender 400) is a URLError too. Never echo the key or Brevo's reply.
+        raise HTTPException(503, "Could not send verification email")
+
+
 def send_otp_email(email: str, code: str) -> None:
     settings = get_settings()
+    if settings.brevo_api_key:
+        _send_with_brevo(settings, email, code)
+        return
     if not settings.smtp_host:
         # Keep this exact format: the code must be the last word on the line (an existing test parses it).
         print(f"[DEV] OTP for {email}: {code}", flush=True)
@@ -112,7 +150,7 @@ def send_otp_email(email: str, code: str) -> None:
     )
 
     try:
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=EMAIL_TIMEOUT_SECONDS) as server:
             if settings.smtp_use_tls:
                 server.starttls()
             if settings.smtp_username:
