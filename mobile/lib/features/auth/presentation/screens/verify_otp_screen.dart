@@ -176,41 +176,45 @@ class _VerifyOtpScreenState extends ConsumerState<VerifyOtpScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(_len, (i) {
-                  return Container(
-                    width: 44,
-                    height: 52,
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    child: TextField(
-                      key: Key('otp-$i'),
-                      controller: _controllers[i],
-                      focusNode: _nodes[i],
-                      autofocus: i == 0,
-                      enabled: !_locked,
-                      textAlign: TextAlign.center,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: i == 0
-                          ? const [AutofillHints.oneTimeCode]
-                          : null,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(_len),
-                      ],
-                      decoration: InputDecoration(
-                        counterText: '',
-                        contentPadding: EdgeInsets.zero,
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(
-                            color: hasError ? scheme.error : scheme.outline,
+                  // 44 wide where there is room; narrower on small phones (e.g. 320-wide Android 8 devices),
+                  // where six fixed 44-wide boxes overflowed the screen (found by the SCRUM-56 e2e tests).
+                  return Flexible(
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 44),
+                      height: 52,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      child: TextField(
+                        key: Key('otp-$i'),
+                        controller: _controllers[i],
+                        focusNode: _nodes[i],
+                        autofocus: i == 0,
+                        enabled: !_locked,
+                        textAlign: TextAlign.center,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: i == 0
+                            ? const [AutofillHints.oneTimeCode]
+                            : null,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(_len),
+                        ],
+                        decoration: InputDecoration(
+                          counterText: '',
+                          contentPadding: EdgeInsets.zero,
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: BorderSide(
+                              color: hasError ? scheme.error : scheme.outline,
+                            ),
                           ),
                         ),
+                        onChanged: (v) => _onChanged(i, v),
                       ),
-                      onChanged: (v) => _onChanged(i, v),
                     ),
                   );
                 }),

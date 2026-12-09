@@ -2,6 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- SCRUM-56: allow http to a backend on this computer/network (simulator and end-to-end tests).
+		     Internet addresses still need https. -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>InIBA uses the camera so you can take your daily IBA Moment and photo posts.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

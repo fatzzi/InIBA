@@ -4,4 +4,8 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- SCRUM-56: debug builds (flutter run / the end-to-end tests) may call a backend on your laptop over
+         plain http, e.g. http://10.0.2.2:8000. Android 9+ blocks that by default. Release builds are not
+         affected: they only use the hosted https API. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>
