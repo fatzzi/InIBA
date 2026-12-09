@@ -7,6 +7,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     JSON,
+    Index,
     ForeignKey,
     Integer,
     String,
@@ -126,13 +127,17 @@ class Comment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     post: Mapped[Post] = relationship(back_populates="comments")
+    author: Mapped[Student] = relationship()
 
 
 class Report(Base):
     __tablename__ = "reports"
+    # SCRUM-50: a student may have only one *pending* (status "open") report per post or account
+    # (API doc 3.9 / 5.5, 409). They may report again after the team decided, so this is checked in
+    # code (app/services/reports.py), not with a unique constraint (migration 0006 removed those).
     __table_args__ = (
-        UniqueConstraint("reporter_id", "post_id", name="uq_report_reporter_post"),
-        UniqueConstraint("reporter_id", "reported_student_id", name="uq_report_reporter_student"),
+        Index("ix_reports_reporter_post", "reporter_id", "post_id"),
+        Index("ix_reports_reporter_student", "reporter_id", "reported_student_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -195,3 +200,5 @@ class MomentWindow(Base):
     day: Mapped[date] = mapped_column(Date)
     opens_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # SCRUM-82: set once the "your IBA Moment is open" push was sent, so it goes out only once per day.
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

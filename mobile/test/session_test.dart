@@ -14,6 +14,8 @@ import 'package:iniba/features/auth/data/auth_repository.dart';
 import 'package:iniba/features/auth/presentation/auth_controller.dart';
 import 'package:iniba/features/auth/presentation/screens/login_screen.dart';
 import 'package:iniba/features/auth/presentation/screens/profile_setup_screen.dart';
+import 'package:iniba/features/feed/feed_providers.dart';
+import 'package:iniba/features/feed/feed_repository.dart';
 import 'package:iniba/features/profile/profile_providers.dart';
 import 'package:iniba/features/profile/profile_repository.dart';
 import 'package:iniba/screens/home_shell.dart';
@@ -62,6 +64,7 @@ ProviderContainer makeContainer(FakeTokenStorage tokens, FakeAuthRepository repo
       tokenStorageProvider.overrideWithValue(tokens),
       authRepositoryProvider.overrideWithValue(repo),
       profileRepositoryProvider.overrideWithValue(FakeProfileRepository(latency: Duration.zero)),
+      feedRepositoryProvider.overrideWithValue(FakeFeedRepository(latency: Duration.zero)),
     ],
   );
   addTearDown(c.dispose);

@@ -4,26 +4,49 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
+from app.routers import admin  # SCRUM-53
 from app.db import get_db
 from app.errors import install_error_handlers
-from app.routers import auth, feed, highlights, moments, posts, profile
+from app.routers import auth, feed, highlights, locations, moments, posts, profile
 from app.storage import MEDIA_ROOT, MEDIA_URL
+from app.routers import spotted  # SCRUM-38
+from app.routers import comments  # SCRUM-47
+from app.routers import reactions  # SCRUM-46
+from app.routers import reports  # SCRUM-50
+from app.routers import notifications  # SCRUM-82
+from app.routers import students  # SCRUM-27
+from app.scheduler import lifespan  # SCRUM-82: IBA Moment push checker
 
-app = FastAPI(title="InIBA API", version="0.1.0")
+_settings = get_settings()
+if problems := _settings.production_problems():
+    raise RuntimeError("Refusing to start in production:\n- " + "\n- ".join(problems))
+
+app = FastAPI(title="InIBA API", version="0.1.0", lifespan=lifespan)
 install_error_handlers(app)
-# Lets the Flutter app run in Chrome (flutter run -d chrome) call the API on localhost.
+# Lets the Flutter app run in Chrome (flutter run -d chrome) call the API on localhost, plus any origins in
+# CORS_ORIGINS (e.g. a hosted web build). The Android/iOS apps are not browsers and need no CORS entry.
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_origins=[o.strip() for o in _settings.cors_origins.split(",") if o.strip()],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 app.include_router(auth.router)
+app.include_router(spotted.router)  # SCRUM-38: GET/PUT /spotted-at
+app.include_router(reports.router)  # SCRUM-50: POST /posts/{id}/report, /students/{id}/report
 app.include_router(profile.router)
 app.include_router(posts.router)
+app.include_router(reactions.router)  # SCRUM-46
+app.include_router(comments.router)  # SCRUM-47
 app.include_router(feed.router)
 app.include_router(moments.router)
 app.include_router(highlights.router)
+app.include_router(locations.router)
+app.include_router(admin.router)  # SCRUM-53: /admin/reports, /admin/reports/{id}/decision, /admin/review
+app.include_router(notifications.router)  # SCRUM-82: POST/DELETE /notifications/device-token
+app.include_router(students.router)  # SCRUM-27: GET /students/search
 
 # Local image storage (see app/storage.py). A cloud store will serve its own URLs instead.
 MEDIA_ROOT.mkdir(parents=True, exist_ok=True)

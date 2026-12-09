@@ -25,10 +25,26 @@ class Settings(BaseSettings):
     brevo_api_key: str = ""
     email_from_name: str = "InIBA"
     otp_resend_cooldown_seconds: int = 60
+    # SCRUM-76: one shared database + image bucket behind one public backend.
+    # "development" (your laptop) or "production" (the hosted API everyone's app uses). Production refuses to
+    # start with unsafe settings; see production_problems().
+    environment: str = "development"
+    # Extra browser origins allowed to call the API (comma-separated), e.g. a Flutter web build. Phones need none.
+    cors_origins: str = ""
+    # "local" keeps images in backend/media (that machine only); "supabase" uploads to a shared public bucket.
+    image_store: str = "local"
+    supabase_url: str = ""  # e.g. https://abcdxyz.supabase.co
+    supabase_service_key: str = ""  # service_role key. Secret: .env only, never commit
+    supabase_bucket: str = "media"  # must be a *public* bucket
     # SCRUM-42: the daily IBA Moment opens at a random time between these campus-time (Karachi) hours
     moment_earliest: time = time(9, 0)
     moment_latest: time = time(21, 0)
     moment_duration_seconds: int = 120
+    # SCRUM-82: push "your IBA Moment is open". FIREBASE_CREDENTIALS is the Firebase service-account JSON (the whole
+    # file's contents; secret, .env / Render only). Empty = dev mode: the push is written to the log instead.
+    firebase_credentials: str = ""
+    # How often the API checks for windows that just opened. 0 turns the checker off (tests do this).
+    moment_push_interval_seconds: int = 30
 
     @model_validator(mode="after")
     def _moment_hours_fit(self) -> "Settings":
@@ -39,6 +55,21 @@ class Settings(BaseSettings):
         if self.moment_duration_seconds <= 0 or room < self.moment_duration_seconds:
             raise ValueError("MOMENT_EARLIEST to MOMENT_LATEST must fit MOMENT_DURATION_SECONDS")
         return self
+
+    def production_problems(self) -> list[str]:
+        """Settings that would break or endanger a public deployment. Empty means safe to start."""
+        if self.environment != "production":
+            return []
+        problems = []
+        if self.jwt_secret == "change-me" or len(self.jwt_secret) < 32:
+            problems.append("JWT_SECRET must be a random value of 32+ characters")
+        if self.database_url.startswith("sqlite"):
+            problems.append("DATABASE_URL must point at the hosted Postgres, not SQLite")
+        if self.image_store != "supabase" or not self.supabase_url or not self.supabase_service_key:
+            problems.append("IMAGE_STORE=supabase with SUPABASE_URL and SUPABASE_SERVICE_KEY is required")
+        if not self.smtp_host:
+            problems.append("SMTP_HOST must be set so real users receive their OTP emails")
+        return problems
 
 
 @lru_cache

@@ -1,12 +1,12 @@
 """E1 authentication endpoints (API doc section 2)."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.models import Student
+from app.models import DeviceToken, Student
 from app.otp import enforce_resend_cooldown, issue_otp, send_otp_email, verify_otp_code
 from app.schemas.auth import (
     AuthResponse,
@@ -133,5 +133,7 @@ def logout(current_user: Student = Depends(get_current_user), db: Session = Depe
     student, this signs the student out on every device, not just this one.
     """
     current_user.token_version = (current_user.token_version or 0) + 1
+    # SCRUM-82: a logged-out phone must not keep getting IBA Moment pushes for this account.
+    db.execute(delete(DeviceToken).where(DeviceToken.student_id == current_user.id))
     db.commit()
     return LogoutResponse(message="Logged out")

@@ -18,20 +18,21 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
-  static const _screens = [
-    FeedScreen(),
-    SearchScreen(),
-    CreatePostScreen(),
-    ProfileScreen(),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     void go(int i) => setState(() => _index = i);
+    final screens = [
+      FeedScreen(onCreatePost: () => go(2)),
+      const SearchScreen(),
+      const CreatePostScreen(),
+      const ProfileScreen(),
+    ];
 
     return Scaffold(
-      body: _screens[_index],
+      // IndexedStack keeps every tab alive, so a photo taken on New Post (or a scrolled feed)
+      // is still there after visiting another tab. Only the selected tab is shown.
+      body: IndexedStack(index: _index, children: screens),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
           color: scheme.surface,
