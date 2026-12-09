@@ -67,9 +67,13 @@ It takes a few minutes: the app is built and installed first. You should see `Al
 
 ## In GitHub Actions
 
-`.github/workflows/e2e.yml` runs the same tests on an **Android 8.0 (API 26) emulator** and an **iOS simulator** on
-every push to `main`, and on demand: GitHub → Actions → "E2E (Android + iOS)" → Run workflow. It does not block
-PRs (an emulator run takes ~15–25 minutes).
+`.github/workflows/e2e.yml` runs the same tests on an **Android 8.0 (API 26) emulator** after every merge to `main`,
+on PRs that change the end-to-end tests, and on demand (GitHub → Actions → "E2E (Android)" → Run workflow).
+
+**iOS is not in CI.** On GitHub's macOS runners the app built, installed and launched on the iPhone simulator, but
+`flutter test` never connected to it ("Waiting for VM Service port") and timed out, so no test ran. Until that is
+solved, run the tests on an iOS simulator by hand on a Mac (`API_BASE_URL=http://127.0.0.1:8000`, see above);
+device testing on iOS is manual in the Test Strategy anyway (2.3, NF-01).
 
 ## Known limits
 
