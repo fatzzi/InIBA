@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     firebase_credentials: str = ""
     # How often the API checks for windows that just opened. 0 turns the checker off (tests do this).
     moment_push_interval_seconds: int = 30
+    # SCRUM-56: end-to-end tests run the real app against a local backend and can't read the OTP email or the
+    # backend's terminal. A 6-digit value here makes every new OTP this code. Test/local backends only:
+    # ignored when ENVIRONMENT=production, and production refuses to start while it is set.
+    dev_fixed_otp: str = ""
 
     @model_validator(mode="after")
     def _moment_hours_fit(self) -> "Settings":
@@ -66,6 +70,8 @@ class Settings(BaseSettings):
             problems.append("IMAGE_STORE=supabase with SUPABASE_URL and SUPABASE_SERVICE_KEY is required")
         if not self.smtp_host:
             problems.append("SMTP_HOST must be set so real users receive their OTP emails")
+        if self.dev_fixed_otp:
+            problems.append("DEV_FIXED_OTP is for end-to-end tests only; remove it")
         return problems
 
 

@@ -23,10 +23,21 @@ def generate_code() -> str:
     return f"{secrets.randbelow(1_000_000):06d}"
 
 
+def _fixed_code() -> str | None:
+    """SCRUM-56: DEV_FIXED_OTP for end-to-end tests; never used in production."""
+    settings = get_settings()
+    code = settings.dev_fixed_otp.strip()
+    if not code or settings.environment == "production":
+        return None
+    if len(code) != 6 or not code.isdigit():
+        raise RuntimeError("DEV_FIXED_OTP must be exactly 6 digits")
+    return code
+
+
 def issue_otp(db: Session, student: Student) -> str:
     """Invalidate any previous codes for this student and store a fresh hashed one. Returns the plain code."""
     db.execute(delete(OtpCode).where(OtpCode.student_id == student.id))
-    code = generate_code()
+    code = _fixed_code() or generate_code()
     db.add(
         OtpCode(
             student_id=student.id,

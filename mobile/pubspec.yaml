@@ -50,6 +50,12 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # SCRUM-56: end-to-end tests (mobile/integration_test). The two platform interfaces let those tests
+  # stand in for the phone's camera app and permission prompt, which a test cannot tap.
+  integration_test:
+    sdk: flutter
+  image_picker_platform_interface: ^2.11.2
+  permission_handler_platform_interface: ^4.4.1
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
