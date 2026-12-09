@@ -107,11 +107,15 @@ jobs:
           devices = json.load(sys.stdin)['devices']
           print(next(d['udid'] for runtime, ds in devices.items() if 'iOS' in runtime for d in ds if d['name'].startswith('iPhone')))")
           xcrun simctl boot "$UDID"
+          # Wait until it has fully booted: installing on a half-booted simulator can hang.
+          xcrun simctl bootstatus "$UDID" -b
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
 
       - name: Run the tests on iOS
         working-directory: mobile
-        run: flutter test integration_test -d "$SIM_UDID" --dart-define=API_BASE_URL=http://127.0.0.1:8000
+        timeout-minutes: 30 # fail clearly instead of hanging until the job limit
+        # -v: if installing or starting the app on the simulator stalls, the log shows where.
+        run: flutter test integration_test -v -d "$SIM_UDID" --dart-define=API_BASE_URL=http://127.0.0.1:8000
 
       - name: Backend log
         if: failure()

@@ -79,7 +79,7 @@ void main() {
     // Composer: caption + campus zone, then Post.
     await waitFor(tester, find.byKey(const Key('composer-text')));
     await typeInto(tester, find.byKey(const Key('composer-text')), caption);
-    await waitFor(tester, keyedChip('composer-zone-', 'Library'));
+    await scrollTo(tester, keyedChip('composer-zone-', 'Library'));
     await tapOn(tester, keyedChip('composer-zone-', 'Library'));
     await tapOn(tester, find.byKey(const Key('composer-post')));
 

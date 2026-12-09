@@ -66,6 +66,25 @@ Future<void> waitFor(WidgetTester tester, Finder finder, {Duration timeout = con
   await tester.pump(const Duration(milliseconds: 300));
 }
 
+/// Like [waitFor], for something further down a scrolling list. Lists only build what is on screen, and on a
+/// small phone (or with the keyboard open) that can be very little, so scroll down while waiting.
+Future<void> scrollTo(WidgetTester tester, Finder finder,
+    {Finder? list, Duration timeout = const Duration(seconds: 30)}) async {
+  FocusManager.instance.primaryFocus?.unfocus(); // the keyboard takes half a small screen
+  await tester.pump(const Duration(milliseconds: 500));
+  final scrollable = list ?? find.byType(ListView).last;
+  final end = DateTime.now().add(timeout);
+  while (finder.evaluate().isEmpty) {
+    if (DateTime.now().isAfter(end)) {
+      throw TestFailure('Timed out after ${timeout.inSeconds}s scrolling to $finder');
+    }
+    if (scrollable.evaluate().isNotEmpty) await tester.drag(scrollable, const Offset(0, -200));
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+  await tester.ensureVisible(finder);
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
 /// Wait until [finder] is gone.
 Future<void> waitGone(WidgetTester tester, Finder finder, {Duration timeout = const Duration(seconds: 30)}) async {
   final end = DateTime.now().add(timeout);
