@@ -5,7 +5,11 @@
     <!-- SCRUM-73: camera for IBA Moment / photo posts. Not required, so devices without a camera can still install. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- allowBackup=false: Android's auto-backup restored the encrypted saved login after a reinstall, but the
+         key to decrypt it is not backed up, so every request failed (BAD_DECRYPT shown as "Network error"). -->
     <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
         android:label="iniba"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
