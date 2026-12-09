@@ -97,5 +97,10 @@ def test_production_refuses_unsafe_settings(overrides):
     assert len(_prod(**overrides).production_problems()) == 1
 
 
+def test_production_accepts_brevo_api_instead_of_smtp():
+    # Render's free plan blocks outgoing SMTP, so the hosted API sends OTPs through Brevo's HTTP API.
+    assert _prod(smtp_host="", brevo_api_key="xkeysib-test").production_problems() == []
+
+
 def test_development_never_blocked():
     assert Settings(environment="development").production_problems() == []
