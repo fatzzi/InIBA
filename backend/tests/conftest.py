@@ -3,6 +3,7 @@ import os
 # Tests always run against an in-memory SQLite database, never a real one.
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["SMTP_HOST"] = ""  # tests must never send real email
+os.environ["BREVO_API_KEY"] = ""
 os.environ["FIREBASE_CREDENTIALS"] = ""  # tests must never send real pushes
 os.environ["MOMENT_PUSH_INTERVAL_SECONDS"] = "0"  # no background checker in tests
 
