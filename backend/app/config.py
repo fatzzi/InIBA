@@ -67,8 +67,8 @@ class Settings(BaseSettings):
             problems.append("DATABASE_URL must point at the hosted Postgres, not SQLite")
         if self.image_store != "supabase" or not self.supabase_url or not self.supabase_service_key:
             problems.append("IMAGE_STORE=supabase with SUPABASE_URL and SUPABASE_SERVICE_KEY is required")
-        if not self.smtp_host:
-            problems.append("SMTP_HOST must be set so real users receive their OTP emails")
+        if not self.smtp_host and not self.brevo_api_key:
+            problems.append("BREVO_API_KEY (or SMTP_HOST) must be set so real users receive their OTP emails")
         return problems
 
 
