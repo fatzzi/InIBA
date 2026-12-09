@@ -35,6 +35,7 @@ def e2e_env() -> dict[str, str]:
         DATABASE_URL=f"sqlite:///{DB_FILE.as_posix()}",
         IMAGE_STORE="local",
         SMTP_HOST="",  # no emails: the OTP is printed and fixed
+        BREVO_API_KEY="",  # no Brevo emails either (SCRUM-20)
         DEV_FIXED_OTP=E2E_OTP,
         SEED_PASSWORD=E2E_PASSWORD,
         MOMENT_PUSH_INTERVAL_SECONDS="0",  # no push checker
