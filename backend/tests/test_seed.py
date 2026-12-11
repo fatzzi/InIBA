@@ -78,6 +78,11 @@ def test_seeded_student_can_log_in_and_see_zones_and_posts(client, db_session):
     zones = client.get("/locations", headers=headers)
     assert [z["zoneName"] for z in zones.json()["items"]] == ZONES
 
+    # The feed is locked until the student has posted today (SCRUM-48). A seeded post made in the last hour
+    # may fall on yesterday just after midnight, so post once if it is still locked.
+    if client.get("/feed", headers=headers).status_code == 403:
+        assert client.post("/posts", data={"content": "Back on campus"}, headers=headers).status_code == 201
+
     feed = client.get("/feed", headers=headers)
     assert feed.status_code == 200, feed.text
     assert len(feed.json()["items"]) > 0
