@@ -3,7 +3,8 @@
 Optional filters (SCRUM-29) stack together with AND: `zone` matches the post's location tag; `department`,
 `society` and `batch` match the author's profile. Department and society names ignore case and surrounding spaces.
 
-Still to come in its own story: the "post something today to unlock the feed" 403 (SCRUM-48).
+SCRUM-48: the feed is locked (403) until the caller has published a post today, photo or text. Posts removed by
+moderation still count, same as for GET /moments/current. "Today" is the campus (Karachi) day.
 """
 
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ from app.media_urls import UrlFn
 from app.models import LocationTag, Post, Society, Student, StudentSociety
 from app.pagination import DEFAULT_LIMIT, paginate
 from app.schemas.posts import FeedPage
+from app.services.moments import has_posted_today
 from app.services.posts import _identity, to_out_many
 
 
@@ -75,6 +77,8 @@ def feed(
     url: UrlFn = _identity,
     filters: FeedFilters = NO_FILTERS,
 ) -> FeedPage:
+    if not has_posted_today(db, viewer):
+        raise HTTPException(403, "Post something today to unlock the feed")
     check_filters(db, filters)
     page = paginate(db, feed_query(filters), offset, limit)  # caps limit at 50
     return FeedPage(is_more=page["isMore"], items=to_out_many(db, list(page["items"]), viewer, url))
