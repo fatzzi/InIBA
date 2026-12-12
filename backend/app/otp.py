@@ -115,6 +115,7 @@ BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email"
 
 # The app waits 10 s for an answer, so give up on the email provider before that and return a clear 503.
 EMAIL_TIMEOUT_SECONDS = 8
+BREVO_USER_AGENT = "InIBA-API/1.0 (+https://iniba-api.onrender.com)"
 
 
 def _send_with_brevo(settings, email: str, code: str) -> None:
@@ -131,15 +132,41 @@ def _send_with_brevo(settings, email: str, code: str) -> None:
         BREVO_SEND_URL,
         data=json.dumps(body).encode(),
         method="POST",
-        headers={"api-key": settings.brevo_api_key, "Content-Type": "application/json", "Accept": "application/json"},
+        headers={
+            # Paste errors in the host's settings often add spaces or a newline around the key.
+            "api-key": settings.brevo_api_key.strip(),
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            # Brevo's firewall can refuse Python's default "Python-urllib/x.y" client name.
+            "User-Agent": BREVO_USER_AGENT,
+        },
     )
     try:
         with urllib.request.urlopen(request, timeout=EMAIL_TIMEOUT_SECONDS) as response:
             if response.status >= 300:
+                _log_email_failure(f"HTTP {response.status}")
                 raise HTTPException(503, "Could not send verification email")
-    except (urllib.error.URLError, OSError):
-        # HTTPError (bad key 401, unverified sender 400) is a URLError too. Never echo the key or Brevo's reply.
+    except urllib.error.HTTPError as err:
+        # Bad key 401, unverified sender 400, blocked client 403. Log Brevo's reason (it never contains the key)
+        # so the team can see it in the server logs; the app still only gets the generic 503.
+        _log_email_failure(f"HTTP {err.code} {_brevo_reason(err)}")
         raise HTTPException(503, "Could not send verification email")
+    except (urllib.error.URLError, OSError) as err:
+        _log_email_failure(type(err).__name__)
+        raise HTTPException(503, "Could not send verification email")
+
+
+def _brevo_reason(err: urllib.error.HTTPError) -> str:
+    """Brevo's error code and message, e.g. 'unauthorized: Key not found'. Short, and never includes the key."""
+    try:
+        data = json.loads(err.read() or b"{}")
+        return f"{data.get('code', '')}: {data.get('message', '')}"[:200]
+    except (ValueError, OSError):
+        return ""
+
+
+def _log_email_failure(reason: str) -> None:
+    print(f"OTP email via Brevo failed: {reason}", flush=True)
 
 
 def send_otp_email(email: str, code: str) -> None:
