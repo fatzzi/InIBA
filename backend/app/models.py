@@ -151,6 +151,19 @@ class Report(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class Feedback(Base):
+    """SCRUM-81: feedback or an app rating sent from Settings (API doc: POST /feedback; Deliverable 3 6.2.11;
+    wireframe 5.8). At least one of rating (1-5 stars) and message is set; the service checks that."""
+
+    __tablename__ = "feedback"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True)
+    rating: Mapped[int | None] = mapped_column(Integer)
+    message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class Highlight(Base):
     __tablename__ = "highlights"
 
