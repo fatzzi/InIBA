@@ -12,6 +12,12 @@ from app.models import Comment, LocationTag, Post, Reaction, Student
 NOW = datetime(2026, 11, 19, 9, 0, tzinfo=timezone.utc)
 
 
+@pytest.fixture(autouse=True)
+def _feed_unlocked(monkeypatch):
+    """These tests are about the feed's content; the lock (SCRUM-48) is covered in test_feed_lock.py."""
+    monkeypatch.setattr("app.services.feed.has_posted_today", lambda *a, **k: True)
+
+
 @pytest.fixture()
 def people(db_session):
     a = Student(email="sara.a@khi.iba.edu.pk", password_hash="x", name="Sara A.", is_verified=True,
