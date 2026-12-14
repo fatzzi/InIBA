@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # backend's terminal. A 6-digit value here makes every new OTP this code. Test/local backends only:
     # ignored when ENVIRONMENT=production, and production refuses to start while it is set.
     dev_fixed_otp: str = ""
+    # SCRUM-81: the contact email shown on Help & FAQ (Deliverable 3 6.2.8). Not named in the docs yet: the team
+    # sets it (Render > Environment). Empty = the FAQ is shown without a contact line.
+    support_email: str = ""
 
     @model_validator(mode="after")
     def _moment_hours_fit(self) -> "Settings":

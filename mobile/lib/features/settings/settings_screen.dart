@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/presentation/auth_controller.dart';
+import '../support/feedback_screen.dart';
+import '../support/help_faq_screen.dart';
 
-/// Wireframe 1.8 - Settings with Log Out (SCRUM-70).
+/// Wireframe 1.8 - Settings with Log Out (SCRUM-70), Help & FAQ and Send feedback (SCRUM-81).
 /// Open it with: context.push('/settings')
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -49,9 +51,20 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           const ListTile(title: Text('Edit profile')),
           const Divider(height: 1),
-          const ListTile(title: Text('Help & FAQ')),
+          // SCRUM-81: wireframes 5.7 and 5.8.
+          ListTile(
+            key: const Key('help-faq-tile'),
+            title: const Text('Help & FAQ'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const HelpFaqScreen()),
+            ),
+          ),
           const Divider(height: 1),
-          const ListTile(title: Text('Send feedback')),
+          ListTile(
+            key: const Key('send-feedback-tile'),
+            title: const Text('Send feedback'),
+            onTap: () => openFeedback(context),
+          ),
           const Divider(height: 1),
           ListTile(
             key: const Key('logout-tile'),
