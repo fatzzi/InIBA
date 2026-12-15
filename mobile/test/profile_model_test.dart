@@ -56,6 +56,13 @@ void main() {
     expect(p.copyWith(tags: ['chai']).autoTags, ['on fire', 'bookworm']);
   });
 
+  test('Profile reads frequentlyFound and keeps it on copyWith (SCRUM-88)', () {
+    final p = Profile.fromJson({...contractExample, 'frequentlyFound': ['Library', 'CED']});
+    expect(p.frequentlyFound, ['Library', 'CED']);
+    expect(p.copyWith(bio: 'hi').frequentlyFound, ['Library', 'CED']);
+    expect(Profile.fromJson({'studentId': 3}).frequentlyFound, isEmpty);
+  });
+
   test('ProfileEdit sends tags only when given', () {
     expect(const ProfileEdit(bio: '', societies: []).toJson().containsKey('tags'), isFalse);
     expect(const ProfileEdit(bio: '', societies: [], tags: []).toJson()['tags'], isEmpty);

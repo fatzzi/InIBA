@@ -57,6 +57,7 @@ class ProfileOut(_Camel):
     streak: int
     tags: list[str]
     auto_tags: list[str] = []  # SCRUM-35: rule-based, from the last 14 days of posts; read-only
+    frequently_found: list[str] = []  # SCRUM-88: top 3 zones of the last 30 days of posts; read-only
 
 
 class ProfileWithPosts(ProfileOut):
