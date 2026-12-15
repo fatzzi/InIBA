@@ -72,6 +72,22 @@ class Zones(_Camel):
     items: list[LocationTagOut]
 
 
+class ZoneActivity(_Camel):
+    """One campus zone and how many posts were tagged there today (SCRUM-86)."""
+
+    tag_id: int
+    zone_name: str
+    post_count: int
+
+
+class CampusActivity(_Camel):
+    """GET /locations/activity: every zone, quiet ones included (postCount 0)."""
+
+    date: str  # the campus (Karachi) day being counted, YYYY-MM-DD
+    total: int
+    items: list[ZoneActivity]
+
+
 class FeedPage(_Camel):
     is_more: bool
     items: list[PostOut]
