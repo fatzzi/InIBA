@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api_client.dart';
+import '../features/events/events_screen.dart';
 import '../features/feed/feed_filters.dart';
 import '../features/feed/feed_model.dart';
 import '../features/feed/feed_providers.dart';
@@ -146,6 +147,15 @@ class FeedScreen extends ConsumerWidget {
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
+          // SCRUM-85: campus calendar of upcoming events.
+          IconButton(
+            key: const Key('open-calendar'),
+            tooltip: 'Campus calendar',
+            icon: const Icon(Icons.event_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const EventsScreen()),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: filters.isEmpty
