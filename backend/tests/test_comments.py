@@ -116,3 +116,34 @@ def test_requires_login(client, world):
     app.dependency_overrides.pop(get_current_user, None)
     assert client.post(f"/posts/{post.id}/comments", json={"text": "hi"}).status_code == 401
     assert client.get(f"/posts/{post.id}/comments").status_code == 401
+
+
+# SCRUM-87: comments can be turned off per post.
+
+def test_comments_on_by_default_when_posting(login, world):
+    _, b, _, _ = world
+    body = login(b).post("/posts", data={"content": "Library grind"}).json()
+    assert body["commentsEnabled"] is True
+
+
+def test_post_with_comments_off_rejects_new_comments(login, world, db_session):
+    a, b, _, _ = world
+    body = login(a).post("/posts", data={"content": "No comments please", "commentsEnabled": "false"}).json()
+    assert body["commentsEnabled"] is False
+    assert db_session.get(Post, body["postId"]).comments_enabled is False
+
+    res = login(b).post(f"/posts/{body['postId']}/comments", json={"text": "but why"})
+    assert res.status_code == 403
+    assert res.json()["code"] == 403
+    assert db_session.query(Comment).count() == 0
+
+
+def test_comments_off_still_lists_the_thread_and_shows_in_the_feed(login, world, db_session):
+    a, b, post, _ = world
+    db_session.add(Comment(post_id=post.id, author_id=b.id, text="before it was turned off"))
+    post.comments_enabled = False
+    db_session.commit()
+    api = login(b)
+    thread = api.get(f"/posts/{post.id}/comments")
+    assert thread.status_code == 200 and len(thread.json()["items"]) == 1
+    assert api.get(f"/posts/{post.id}").json()["commentsEnabled"] is False

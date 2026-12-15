@@ -37,6 +37,7 @@ class PostOut(_Camel):
     location_tag: LocationTagOut | None
     reaction_count: int
     comment_count: int
+    comments_enabled: bool
     your_reaction: str | None
 
 

@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     text,
+    true as sa_true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -96,6 +97,8 @@ class Post(Base):
     location_tag_id: Mapped[int | None] = mapped_column(ForeignKey("location_tags.id"), index=True)
     is_moment: Mapped[bool] = mapped_column(Boolean, default=False)
     is_removed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # SCRUM-87: the author can turn the comment thread off when posting; reactions always stay on.
+    comments_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
     author: Mapped[Student] = relationship(back_populates="posts")
