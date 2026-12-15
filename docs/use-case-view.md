@@ -265,6 +265,33 @@ The use-case diagram groups use cases under the InIBA System boundary, connected
 - **Postcondition:** The report is decided and leaves the queue.
 - **Exception:** A report that was already decided cannot be decided again. Students cannot open the review page or its endpoints.
 
+### 4.6 Campus Updates
+
+#### 4.6.1 View Campus Calendar
+
+- **Actors:** Student
+- **Brief Description:** The student sees upcoming campus events and can narrow them to one society.
+- **Precondition:** The student is logged in. (The feed lock does not apply to the calendar.)
+- **Main Flow:**
+  1. Student taps the calendar button on the feed.
+  2. System lists upcoming events soonest first, grouped by day (Today, Tomorrow, then the date), each with its time, campus zone and society.
+  3. Student optionally picks a society chip; the list shows only that society's events.
+  4. Student taps an event; System shows its title, day, time, zone, society and description.
+- **Postcondition:** None (read only).
+- **Exception:** With no upcoming events, System shows an empty state. Events that are over are not shown. If the list cannot load, System shows the error and a Try again button.
+
+#### 4.6.2 Add Campus Event
+
+- **Actors:** Development Team
+- **Brief Description:** A developer adds or deletes calendar events on the admin review page.
+- **Precondition:** A developer is logged in with an admin account on the review page.
+- **Main Flow:**
+  1. Developer opens Events and enters a title, start time and optionally a description, end time, campus zone and society.
+  2. System saves the event; it appears in every student's calendar.
+  3. Developer can delete an event from the Upcoming list.
+- **Postcondition:** The calendar shows the new event (or no longer shows the deleted one).
+- **Exception:** System rejects an event that is already over, ends before it starts, or names an unknown zone or society. Students cannot add or delete events.
+
 ## 5. Differences from the original requirements
 
 Recorded at the end of the project so the documents match what was built.
@@ -272,7 +299,8 @@ Recorded at the end of the project so the documents match what was built.
 | Item | Status in the shipped app |
 |---|---|
 | Content Moderation Service (automated image filter) | Not built (SCRUM-49 in progress). Moderation is manual: Report Post, Report Student and Review Reports. |
-| Help / FAQ and Send feedback (Settings) | Entries are on the Settings screen but do not open anything yet (SCRUM-81 in progress). |
+| Help / FAQ and Send feedback (Settings) | Built (SCRUM-81): Settings opens Help & FAQ and a feedback form (1-5 stars and/or a message). |
+| Campus calendar | Added (SCRUM-85): students see upcoming events by day and filter by society; the Development Team adds events on the admin review page. Society members cannot add events yet. |
 | Highlights | Available in the API (create, edit, list, delete) but not shown in the app. |
 | Delete own post | Available in the API but there is no delete button in the app. |
 | Campus "heat map" | Not built; location tags are used by the zone filter and Spotted at. |
@@ -287,7 +315,7 @@ Recorded at the end of the project so the documents match what was built.
 
 Classes: `Student`, `Post`, `Reaction`, `Comment`, `Report`, `LocationTag`.
 
-Added while building the app (tables in `docs/erd.md`): `Highlight` (a student's named collection of their own posts), `SpottedAt` (a student's current campus zone), `MomentWindow` (each student's daily 2-minute IBA Moment window), `DeviceToken` (push tokens), `OtpCode` (pending email codes) and `Society` (preset society list).
+Added while building the app (tables in `docs/erd.md`): `Highlight` (a student's named collection of their own posts), `SpottedAt` (a student's current campus zone), `MomentWindow` (each student's daily 2-minute IBA Moment window), `DeviceToken` (push tokens), `OtpCode` (pending email codes) and `Society` (preset society list), `Feedback` (ratings and messages from Settings) and `Event` (campus calendar events).
 
 Relationships:
 

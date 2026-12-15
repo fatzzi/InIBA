@@ -164,6 +164,27 @@ class Feedback(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class Event(Base):
+    """SCRUM-85: a campus calendar event. Admins add them; students see the upcoming ones.
+
+    An event is past once its end (or, with no end, its start) is before now; GET /events hides past events."""
+
+    __tablename__ = "events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str | None] = mapped_column(Text)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    location_tag_id: Mapped[int | None] = mapped_column(ForeignKey("location_tags.id", ondelete="SET NULL"))
+    society_id: Mapped[int | None] = mapped_column(ForeignKey("societies.id", ondelete="SET NULL"), index=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("students.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    zone: Mapped["LocationTag | None"] = relationship()
+    society: Mapped["Society | None"] = relationship()
+
+
 class Highlight(Base):
     __tablename__ = "highlights"
 

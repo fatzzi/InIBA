@@ -7,7 +7,9 @@
 <!-- SCRUM-53: admin review page (wireframes 5.5 Review queue and 5.6 Decision).
      Uses only API doc 2.4 POST /auth/login, 6.1 GET /admin/reports and
      6.2 POST /admin/reports/{reportId}/decision. Served by the backend at GET /admin/review,
-     so it calls the API on the same origin. The token is kept in memory only. -->
+     so it calls the API on the same origin. The token is kept in memory only.
+     SCRUM-85: the Events view adds and deletes campus calendar events (GET/POST /events,
+     DELETE /events/{eventId}, GET /locations for the zone list). -->
 <style>
   :root { --red:#c62828; --line:#ddd; --muted:#666; }
   * { box-sizing:border-box; }
@@ -30,13 +32,19 @@
   .btn:disabled { opacity:.5; cursor:default; }
   .msg { padding:10px; border-radius:8px; margin:8px 0; background:#fff3e0; }
   .msg.err { background:#ffebee; color:var(--red); }
-  form input { display:block; width:100%; padding:10px; margin:6px 0; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  form input, form select, form textarea { display:block; width:100%; padding:10px; margin:6px 0; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  form label { font-size:13px; color:var(--muted); display:block; margin-top:8px; }
+  .row { display:flex; gap:8px; align-items:flex-start; }
+  .row > div { flex:1; }
+  .small { width:auto; display:inline-block; padding:6px 10px; margin:0; font-size:13px; }
   .hidden { display:none; }
 </style>
 </head>
 <body>
 <main>
-  <header><h1>Review queue</h1><span class="chip">Admin</span><button id="logout" class="back hidden">Log out</button></header>
+  <header><h1 id="heading">Review queue</h1><span class="chip">Admin</span>
+    <button id="viewToggle" class="back hidden">Events</button>
+    <button id="logout" class="back hidden">Log out</button></header>
 
   <section id="login">
     <p class="muted">Log in with the admin account. Students calling the admin API get 403.</p>
@@ -58,6 +66,24 @@
 
   <section id="detail" class="hidden"></section>
 
+  <section id="events" class="hidden">
+    <form id="eventForm">
+      <input id="evTitle" placeholder="Title" maxlength="100" required>
+      <textarea id="evDesc" placeholder="Description (optional)" maxlength="1000" rows="3"></textarea>
+      <div class="row">
+        <div><label for="evStart">Starts</label><input id="evStart" type="datetime-local" required></div>
+        <div><label for="evEnd">Ends (optional)</label><input id="evEnd" type="datetime-local"></div>
+      </div>
+      <div class="row">
+        <div><label for="evZone">Campus zone</label><select id="evZone"><option value="">None</option></select></div>
+        <div><label for="evSociety">Society</label><select id="evSociety"><option value="">None</option></select></div>
+      </div>
+      <button class="btn remove" type="submit" id="evAdd">Add event</button>
+    </form>
+    <h2 style="font-size:16px;margin:16px 0 8px">Upcoming</h2>
+    <div id="eventList"></div>
+  </section>
+
   <div id="msg"></div>
 </main>
 <script>
@@ -70,7 +96,12 @@ let tab = "open";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
-const show = (id) => ["login","queue","detail"].forEach((s) => $(s).classList.toggle("hidden", s !== id));
+const show = (id) => {
+  ["login","queue","detail","events"].forEach((s) => $(s).classList.toggle("hidden", s !== id));
+  const onEvents = id === "events";
+  $("heading").textContent = onEvents ? "Campus events" : "Review queue";
+  $("viewToggle").textContent = onEvents ? "Reports" : "Events";
+};
 function say(text, isErr) { $("msg").innerHTML = text ? `<div class="msg${isErr ? " err" : ""}">${esc(text)}</div>` : ""; }
 
 async function api(method, path, body) {
@@ -91,14 +122,17 @@ function fail(e) {
   say(e.message, true);
 }
 
-function logout() { token = null; pending = []; offset = 0; $("logout").classList.add("hidden"); show("login"); }
+function logout() {
+  token = null; pending = []; offset = 0;
+  $("logout").classList.add("hidden"); $("viewToggle").classList.add("hidden"); show("login");
+}
 
 $("loginForm").addEventListener("submit", async (ev) => {
   ev.preventDefault(); say("");
   try {
     const data = await api("POST", "/auth/login", { email: $("email").value.trim(), password: $("password").value });
     token = data.token; $("password").value = "";
-    $("logout").classList.remove("hidden");
+    $("logout").classList.remove("hidden"); $("viewToggle").classList.remove("hidden");
     await reload();
   } catch (e) { say(e.message, true); }
 });
@@ -200,6 +234,79 @@ async function decide(g, decision) {
     say(already ? `Done. ${already} report(s) were already decided by someone else (409).` : `Done: ${decision} (${effect}).`);
   } catch (e) { fail(e); }
 }
+
+// ---------- SCRUM-85: campus calendar events ----------
+// Same names as backend/scripts/seed.py SOCIETIES (the API has no society list endpoint; it 400s on others).
+const SOCIETIES = ["Debating Society", "Drama Society", "IEEE", "Music Society", "Entrepreneurship Club"];
+let zonesLoaded = false;
+
+$("viewToggle").addEventListener("click", () => {
+  say("");
+  if ($("events").classList.contains("hidden")) openEvents(); else renderQueue();
+});
+
+async function openEvents() {
+  show("events");
+  try {
+    if (!zonesLoaded) {
+      const zones = await api("GET", "/locations");
+      $("evZone").innerHTML = `<option value="">None</option>` + zones.items.map((z) => `<option value="${z.tagId}">${esc(z.zoneName)}</option>`).join("");
+      $("evSociety").innerHTML = `<option value="">None</option>` + SOCIETIES.map((n) => `<option>${esc(n)}</option>`).join("");
+      zonesLoaded = true;
+    }
+    await loadEvents();
+  } catch (e) { fail(e); }
+}
+
+const when = (iso) => new Date(iso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+async function loadEvents() {
+  const data = await api("GET", "/events?limit=50");
+  const list = $("eventList");
+  list.innerHTML = data.items.length ? "" : `<p class="muted">No upcoming events.</p>`;
+  data.items.forEach((ev) => {
+    const div = document.createElement("div"); div.className = "card"; div.style.cursor = "default";
+    const sameDay = ev.endsAt && new Date(ev.endsAt).toDateString() === new Date(ev.startsAt).toDateString();
+    const end = ev.endsAt ? ` – ${sameDay ? new Date(ev.endsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : when(ev.endsAt)}` : "";
+    const meta = [when(ev.startsAt) + end, ev.zone && ev.zone.zoneName, ev.society].filter(Boolean).join(" · ");
+    div.innerHTML = `<div class="row"><div><div class="t">${esc(ev.title)}</div><div class="muted">${esc(meta)}</div>
+      ${ev.description ? `<div class="muted">${esc(ev.description)}</div>` : ""}</div>
+      <button class="btn ignore small">Delete</button></div>`;
+    div.querySelector("button").addEventListener("click", () => deleteEvent(ev));
+    list.appendChild(div);
+  });
+}
+
+async function deleteEvent(ev) {
+  if (!window.confirm(`Delete "${ev.title}"?`)) return;
+  try {
+    const res = await fetch(`/events/${ev.eventId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok && res.status !== 404) {
+      let data = null; try { data = await res.json(); } catch (_) {}
+      const e = new Error((data && data.message) || `HTTP ${res.status}`); e.status = res.status; throw e;
+    }
+    say(`Deleted "${ev.title}".`);
+    await loadEvents();
+  } catch (e) { fail(e); }
+}
+
+$("eventForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); say("");
+  // datetime-local has no time zone: new Date() reads it in this browser's zone, toISOString() sends UTC.
+  const body = { title: $("evTitle").value.trim(), startsAt: new Date($("evStart").value).toISOString() };
+  if ($("evDesc").value.trim()) body.description = $("evDesc").value.trim();
+  if ($("evEnd").value) body.endsAt = new Date($("evEnd").value).toISOString();
+  if ($("evZone").value) body.zoneId = Number($("evZone").value);
+  if ($("evSociety").value) body.society = $("evSociety").value;
+  $("evAdd").disabled = true;
+  try {
+    const out = await api("POST", "/events", body);
+    $("eventForm").reset();
+    say(`Added "${out.title}".`);
+    await loadEvents();
+  } catch (e) { fail(e); }
+  finally { $("evAdd").disabled = false; }
+});
 </script>
 </body>
 </html>

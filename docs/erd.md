@@ -14,6 +14,9 @@ erDiagram
     STUDENTS ||--o| SPOTTED_AT : has
     STUDENTS ||--o{ MOMENT_WINDOWS : gets
     STUDENTS }o--o{ SOCIETIES : "joins (student_societies)"
+    STUDENTS ||--o{ EVENTS : "adds (admin)"
+    SOCIETIES ||--o{ EVENTS : hosts
+    LOCATION_TAGS ||--o{ EVENTS : "held at"
     LOCATION_TAGS ||--o{ POSTS : tags
     LOCATION_TAGS ||--o{ SPOTTED_AT : "current zone"
     POSTS ||--o{ REACTIONS : receives
@@ -111,6 +114,16 @@ erDiagram
         datetime opens_at
         datetime closes_at
     }
+    EVENTS {
+        int id PK
+        string title
+        text description
+        datetime starts_at
+        datetime ends_at
+        int location_tag_id FK
+        int society_id FK
+        int created_by FK
+    }
 ```
 
 ## Constraints worth knowing
@@ -119,3 +132,4 @@ erDiagram
 - One report per reporter per post, and per reporter per reported student (API returns 409 on a duplicate).
 - `MOMENT_WINDOWS` holds each student's own random daily IBA Moment time and its 2-minute close (API `GET /moments/current`): unique `(student_id, day)`.
 - OTP codes are stored hashed and expire; `attempts` supports the 429 rate limit.
+- `EVENTS` (SCRUM-85, migration `0009_events`): the campus calendar. Zone, society and creator are optional and set to null if that row is deleted. `GET /events` hides an event once its `ends_at` (or `starts_at` when there is no end) has passed.
