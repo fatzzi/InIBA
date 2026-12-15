@@ -39,20 +39,24 @@ Zunaira's list is shorter because she also re-runs the automated end-to-end suit
 
 ## Release build checklist
 
-The biggest catch right now is that the live server is one merge behind main, and an APK built without the right settings points at the emulator address instead of the live server. Both are quick to fix. Everything below comes from this repo and the iniba-api service on Render as of 12 Dec 2026.
+The biggest catches right now are that the live server is a few merges behind main, and an APK built without the right settings points at the emulator address instead of the live server. Both are quick to fix. Everything below comes from this repo and the iniba-api service on Render as of 15 Dec 2026.
 
 ### 1. Finish or park open stories
 
-- [ ] SCRUM-48 feed lock (Fatima, In Review): branch feature/SCRUM-48-feed-lock was last updated 11 Dec and is not on main yet.
-- [ ] SCRUM-52 admin ignore and remove (Oliya, In Review): branch feature/SCRUM-52-admin-moderation, last updated 7 Dec, not on main yet.
-- [ ] SCRUM-49 image moderation (Oliya, In Progress) and SCRUM-81 FAQ and feedback (Zunaira, In Progress): no branch for these on GitHub yet. Decide as a team whether they make the release or get cut and noted in SCRUM-58's docs.
+- [x] SCRUM-48 feed lock (Fatima): approved and merged in PR #49.
+- [x] SCRUM-52 admin ignore and remove (Oliya): already on main (POST /admin/reports/{id}/decision, tested in test_admin.py).
+- [x] SCRUM-81 Help & FAQ and Send feedback (Zunaira): merged in PR #54.
+- [x] SCRUM-20 Brevo OTP email: the fix in PR #52 is merged and deployed, and sign up sends the OTP email on the live server.
+- [ ] SCRUM-49 image moderation (Oliya, In Progress): decide as a team whether it makes the release or gets cut and noted in SCRUM-58's docs.
 - [ ] SCRUM-57 security checks (Oliya, In Progress): run TC-SEC-01 to 06 even if no code changes.
 - [ ] Freeze main once these are merged or parked.
 
 ### 2. Server (iniba-api on Render)
 
-- [ ] Deploy the latest main. The live deploy is PR #30 (Brevo OTP email) from 9 Dec. PRs #48 (secure storage fix) and #46 (end-to-end tests, including backend changes to config.py and otp.py) were merged after that, but auto-deploy never ran for them. Someone with access to the Render workspace needs to start a manual deploy of main.
+- [ ] Deploy the latest main. The live deploy is PR #52 (Brevo fix) from 12 Dec. PRs #49 (feed lock), #53 (docs) and #54 (Help & FAQ and feedback, with a new database migration) were merged after that, and auto-deploy doesn't always run, so someone with access to the Render workspace should start a manual deploy of main.
 - [ ] Check the environment variables in the Render dashboard: BREVO_API_KEY and SMTP_FROM_EMAIL (a sender verified in Brevo) for OTP emails, FIREBASE_CREDENTIALS for pushes, SUPABASE_URL and SUPABASE_SERVICE_KEY for photos, and SEED_PASSWORD for the sample accounts. DEV_FIXED_OTP must not be set, or the server refuses to start in production.
+- [ ] BREVO_API_KEY must be an API key (starts with xkeysib-), not an SMTP key (xsmtpsib-), from the same Brevo account where SMTP_FROM_EMAIL is a verified sender.
+- [ ] In Brevo, under Security, Authorized IPs, either turn off IP blocking for API keys or add Render's outbound IPs. Otherwise sign up fails with 503 and the Render logs show "unrecognised IP address".
 - [ ] Add BREVO_API_KEY to render.yaml. The file still lists only the SMTP settings, but the code now prefers the Brevo HTTP API.
 - [ ] After the deploy, open https://iniba-api.onrender.com/health and confirm it returns 200, then skim the deploy logs for errors.
 - [ ] The service is on Render's free plan, which goes to sleep when nobody uses it. Open /health about 5 minutes before showing the app so the first request isn't slow.
@@ -91,10 +95,10 @@ The walkthrough follows one student through a full day on InIBA in about 7 minut
 | --- | --- | --- | --- |
 | 0:00 | The idea: an IBA-only BeReal, one random 2-minute IBA Moment a day, so everyone shares real campus life | Nawail | None |
 | 0:30 | Sign up with an @khi.iba.edu.pk email, show the non-IBA email error, enter the OTP from the inbox, fill profile setup | Zunaira | TC-AUTH-01, 02, 05, 06, 11 |
-| 1:45 | The IBA Moment push arrives, tap it, take the back and front photos inside the countdown, add a caption and the Library zone, post | Nawail | TC-MOM-01, 04, 07 |
+| 1:45 | The IBA Moment push arrives, tap it, take the front and back photos inside the countdown, add a caption and the Library zone, post | Nawail | TC-MOM-01, 04, 07 |
 | 3:00 | The feed unlocks after posting, react with fire, add a comment, and show it arriving on the second phone | Fatima | TC-MOM-10 to 13 |
 | 4:00 | Filter the feed to Library plus our batch, remove a chip, then search a classmate by name and open their profile | Oliya | TC-SRCH-01, 05, 08 to 10 |
-| 4:45 | Your own profile: streak, tags, daily timeline, a highlight, and a quick bio and mood edit | Fatima | TC-PROF-01, 03, 09 to 11 |
+| 4:45 | Your own profile: streak, your own tags and the ✨ auto tags, the daily timeline, and a quick bio and mood edit | Fatima | TC-PROF-01, 03, 09, 10 |
 | 5:45 | Safety: report a post, then on the admin review page remove the reported post and show it gone from the feed | Oliya | TC-MOD-03, 08, 09 |
 | 6:30 | How it's built and tested: Flutter, FastAPI on Render, Supabase, backend tests in CI and end-to-end tests on Android | Zunaira | None |
 | 7:00 | Questions | Everyone | None |
