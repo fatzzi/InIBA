@@ -72,6 +72,13 @@ void main() {
     expect(find.text('Frequently found: Library, CED, AMAN Tower'), findsOneWidget);
   });
 
+  testWidgets('"Frequently found" is hidden when the student has no tagged posts (SCRUM-88)', (tester) async {
+    await pumpProfile(tester, studentId: 2); // Sara has no recent posts with a location tag
+    expect(find.text('Sara A.'), findsWidgets); // the profile loaded (name in the app bar and header)
+    expect(find.byKey(const Key('frequently-found')), findsNothing);
+    expect(find.textContaining('Frequently found'), findsNothing);
+  });
+
   testWidgets('passing your own id still counts as your profile', (tester) async {
     await pumpProfile(tester, studentId: me);
     expect(find.text('Edit profile'), findsOneWidget);
