@@ -1,5 +1,6 @@
 """Profile request/response models (API doc 3.2, 3.3). JSON keys are camelCase; email is never part of them."""
 
+from datetime import date, datetime
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
@@ -28,6 +29,22 @@ class PostPage(_Camel):
     items: list[PostThumb]
 
 
+class TimelinePost(PostThumb):
+    timestamp: datetime
+
+
+class TimelineDay(_Camel):
+    date: date
+    posts: list[TimelinePost]
+
+
+class TimelinePage(_Camel):
+    """GET /profile/{id}/timeline (API doc 3.4): one item per day; offset and limit count days."""
+
+    is_more: bool
+    items: list[TimelineDay]
+
+
 class ProfileOut(_Camel):
     student_id: int
     name: str | None
@@ -39,6 +56,7 @@ class ProfileOut(_Camel):
     societies: list[str]
     streak: int
     tags: list[str]
+    auto_tags: list[str] = []  # SCRUM-35: rule-based, from the last 14 days of posts; read-only
 
 
 class ProfileWithPosts(ProfileOut):
@@ -64,3 +82,14 @@ class ProfileUpdate(_Camel):
     @classmethod
     def _dedupe(cls, v: list[str] | None) -> list[str] | None:
         return None if v is None else list(dict.fromkeys(v))
+
+
+class StudentSearchOut(_Camel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, from_attributes=True)
+
+    student_id: int
+    name: str | None = None
+    batch: str | None = None
+    department: str | None = None
+    profile_photo: str | None = None
+    mood_sticker: str | None = None

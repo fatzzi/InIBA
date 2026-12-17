@@ -17,12 +17,14 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _name = TextEditingController();
   final _confirm = TextEditingController();
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _name.dispose();
     _confirm.dispose();
     super.dispose();
   }
@@ -34,7 +36,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     final email = _email.text.trim();
     final ok = await ref
         .read(authProvider.notifier)
-        .register(email, _password.text);
+        .register(name: _name.text.trim(), email: email, password: _password.text);
     if (ok && mounted) {
       context.push('/verify', extra: email);
     }
@@ -59,6 +61,23 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        const Text('Full name'),
+                        const SizedBox(height: 6),
+                        TextFormField(
+                          key: const Key('signup-name'),
+                          controller: _name,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(
+                            hintText: 'As you want it on your profile',
+                          ),
+                          validator: (v) {
+                            final name = v?.trim() ?? '';
+                            if (name.isEmpty) return 'Enter your name.';
+                            if (name.length > 120) return 'Name is too long.';
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 16),
                         const Text('University email'),
                         const SizedBox(height: 6),
                         TextFormField(

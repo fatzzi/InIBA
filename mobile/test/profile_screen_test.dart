@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:iniba/core/api_client.dart';
+import 'package:iniba/features/feed/feed_model.dart';
+import 'package:iniba/features/feed/feed_providers.dart';
+import 'package:iniba/features/feed/feed_repository.dart';
 import 'package:iniba/features/profile/profile_providers.dart';
 import 'package:iniba/features/profile/profile_repository.dart';
 import 'package:iniba/features/profile/profile_screen.dart';
@@ -20,6 +23,16 @@ Future<FakeProfileRepository> pumpProfile(
       overrides: [
         currentStudentIdProvider.overrideWithValue(me),
         profileRepositoryProvider.overrideWithValue(fake),
+        feedRepositoryProvider.overrideWithValue(
+          FakeFeedRepository(latency: Duration.zero, posts: [
+            Post(
+              postId: 1045,
+              author: const Author(studentId: 1, name: 'Fatima K.'),
+              timestamp: DateTime.now().toUtc(),
+              content: 'Opened from the grid',
+            ),
+          ]),
+        ),
       ],
       child: MaterialApp(home: ProfileScreen(studentId: studentId)),
     ),
@@ -44,6 +57,13 @@ void main() {
     expect(find.text('7 day streak'), findsOneWidget);
     expect(find.text('Edit profile'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget); // app bar title for own profile
+  });
+
+  testWidgets("auto tags show next to the student's own tags (SCRUM-35)", (tester) async {
+    await pumpProfile(tester);
+    expect(find.byKey(const Key('auto-tag-on fire')), findsOneWidget);
+    expect(find.widgetWithText(Pill, '✨ night owl'), findsOneWidget);
+    expect(find.widgetWithText(Pill, '#nightowl'), findsOneWidget);
   });
 
   testWidgets('passing your own id still counts as your profile', (tester) async {
@@ -174,11 +194,12 @@ void main() {
     expect(repo.fetchPostsCalls, greaterThan(before + 1));
   });
 
-  testWidgets('tapping a post shows the coming-soon message', (tester) async {
+  testWidgets('tapping a post opens it in full (SCRUM-80)', (tester) async {
     await pumpProfile(tester);
     await tester.tap(find.byKey(const Key('post-1045')));
-    await tester.pump();
-    expect(find.text('Full post view is coming soon.'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Post'), findsOneWidget); // the full post view's app bar
+    expect(find.text('Opened from the grid'), findsOneWidget);
   });
 
   testWidgets('pull to refresh reloads the profile', (tester) async {

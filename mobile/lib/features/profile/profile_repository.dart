@@ -5,12 +5,18 @@ import 'profile_model.dart';
 
 const kPostPageSize = 20;
 
+/// The timeline pages by days, not posts (API doc 3.4).
+const kTimelineDaysPerPage = 14;
+
 abstract class ProfileRepository {
   /// Profile header plus the first page of the post grid.
   Future<Profile> fetchProfile(int studentId, {int limit = kPostPageSize});
 
   /// A later page of the post grid.
   Future<PagedList<PostThumb>> fetchPosts(int studentId, {required int offset, int limit = kPostPageSize});
+
+  /// A page of the daily timeline: [limit] days from [offset] days back, newest day first (API doc 3.4).
+  Future<PagedList<TimelineDay>> fetchTimeline(int studentId, {required int offset, int limit = kTimelineDaysPerPage});
 
   /// Owner-only edit. Returns the updated profile (without posts).
   Future<Profile> updateProfile(int studentId, ProfileEdit edit);
@@ -45,6 +51,13 @@ class HttpProfileRepository implements ProfileRepository {
   }
 
   @override
+  Future<PagedList<TimelineDay>> fetchTimeline(int studentId,
+      {required int offset, int limit = kTimelineDaysPerPage}) async {
+    final json = await _api.getJson('/profile/$studentId/timeline', query: {'offset': offset, 'limit': limit});
+    return PagedList.fromJson(json, TimelineDay.fromJson);
+  }
+
+  @override
   Future<Profile> updateProfile(int studentId, ProfileEdit edit) async {
     final photo = edit.photoJpeg;
     final Map<String, dynamic> json;
@@ -58,6 +71,7 @@ class HttpProfileRepository implements ProfileRepository {
           'bio': edit.bio,
           'moodSticker': edit.moodSticker ?? '',
           'societies': jsonEncode(edit.societies),
+          if (edit.tags != null) 'tags': jsonEncode(edit.tags),
         },
         files: {'profilePhoto': ('profile.jpg', photo)},
       );
@@ -98,6 +112,7 @@ class FakeProfileRepository implements ProfileRepository {
       societies: ['Debating Society'],
       streak: 7,
       tags: ['nightowl', 'chai'],
+      autoTags: ['on fire', 'night owl'],
     ),
     2: Profile(
       studentId: 2,
@@ -159,6 +174,7 @@ class FakeProfileRepository implements ProfileRepository {
       societies: p.societies,
       streak: p.streak,
       tags: p.tags,
+      autoTags: p.autoTags,
       posts: _page(studentId, 0, limit),
     );
   }
@@ -168,6 +184,44 @@ class FakeProfileRepository implements ProfileRepository {
     fetchPostsCalls++;
     await _wait();
     return _page(studentId, offset, limit);
+  }
+
+  /// Timeline pages asked for, as `offset:limit`.
+  final List<String> timelineRequests = [];
+
+  /// Posts per day in the fake timeline (the days are the most recent ones, newest first).
+  static const _perDay = 3;
+
+  @override
+  Future<PagedList<TimelineDay>> fetchTimeline(int studentId,
+      {required int offset, int limit = kTimelineDaysPerPage}) async {
+    timelineRequests.add('$offset:$limit');
+    await _wait();
+    if (!_profiles.containsKey(studentId)) throw ApiException(404, 'Student not found');
+    final total = _postCounts[studentId] ?? 0;
+    final days = (total / _perDay).ceil();
+    final end = (offset + limit).clamp(0, days);
+    final today = DateTime.now();
+    return PagedList(
+      isMore: end < days,
+      items: [
+        for (var d = offset; d < end; d++)
+          TimelineDay(
+            date: DateTime(today.year, today.month, today.day).subtract(Duration(days: d)),
+            posts: [
+              for (var k = 0; k < _perDay && d * _perDay + k < total; k++)
+                TimelinePost(
+                  postId: studentId * 1000 + total - (d * _perDay + k),
+                  thumbnail: k == 0 ? 'https://example.invalid/posts/t${d * _perDay + k}.jpg' : null,
+                  excerpt: _captions[(d * _perDay + k) % _captions.length],
+                  timestamp: DateTime(today.year, today.month, today.day, 18 - k * 3)
+                      .subtract(Duration(days: d))
+                      .toUtc(),
+                ),
+            ],
+          ),
+      ],
+    );
   }
 
   @override
@@ -181,6 +235,7 @@ class FakeProfileRepository implements ProfileRepository {
       moodSticker: edit.moodSticker,
       clearMood: edit.moodSticker == null,
       societies: [...edit.societies]..sort(),
+      tags: edit.tags,
       profilePhoto: edit.photoJpeg == null ? null : 'fake://photo/${edits.length}.jpg',
     );
     _profiles[studentId] = updated;

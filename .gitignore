@@ -42,3 +42,8 @@ backend/media/
 Thumbs.db
 .vscode/
 *.log
+
+# Firebase (SCRUM-82): service-account keys are secrets; the app's build settings file is per developer
+*firebase-adminsdk*.json
+service-account*.json
+mobile/firebase.json
