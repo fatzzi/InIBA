@@ -8,7 +8,9 @@ each with a few text posts tagged with a campus zone, so the feed, filters, sear
 something to show. Every sample account uses SEED_PASSWORD; on the hosted API pick a long random one.
 
 Usage (from backend/):  python -m scripts.seed
-Safe to re-run: anything that already exists is left as it is.
+Safe to re-run: anything that already exists is left as it is. Societies, posts and profile details are only
+added to sample accounts created in the same run, so an existing account (a sample one whose posts were deleted,
+or a real student who registered with a sample email) is never changed.
 """
 
 import os
@@ -16,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -99,26 +101,23 @@ def _ensure_reference_data(db: Session, summary: SeedSummary) -> None:
     db.flush()
 
 
-def _ensure_student(db: Session, email: str, password_hash: str, summary: SeedSummary, **fields) -> Student:
+def _ensure_student(
+    db: Session, email: str, password_hash: str, summary: SeedSummary, **fields
+) -> tuple[Student, bool]:
+    """Return the account with this email and whether this run created it."""
     student = db.scalar(select(Student).where(Student.email == email))
-    if student is None:
-        student = Student(email=email, password_hash=password_hash, is_verified=True, **fields)
-        db.add(student)
-        db.flush()
-        summary.students += 1
-    return student
+    if student is not None:
+        return student, False
+    student = Student(email=email, password_hash=password_hash, is_verified=True, **fields)
+    db.add(student)
+    db.flush()
+    summary.students += 1
+    return student, True
 
 
 def _seed_sample(db: Session, sample: SampleStudent, student: Student, summary: SeedSummary) -> None:
-    # Memberships: add any that are missing, never remove the student's own choices.
-    wanted = set(sample.societies) - {s.name for s in student.societies}
-    if wanted:
-        student.societies.extend(db.scalars(select(Society).where(Society.name.in_(wanted))))
-
-    # Posts only for a student with none yet, so re-running never duplicates them.
-    has_posts = db.scalar(select(func.count()).select_from(Post).where(Post.author_id == student.id))
-    if has_posts:
-        return
+    """Societies and posts for a sample account this run just created."""
+    student.societies.extend(db.scalars(select(Society).where(Society.name.in_(sample.societies))))
     zones = {z.zone_name: z.id for z in db.scalars(select(LocationTag))}
     now = datetime.now(timezone.utc)
     for days_ago, zone, text in sample.posts:
@@ -134,8 +133,6 @@ def _seed_sample(db: Session, sample: SampleStudent, student: Student, summary: 
 
 
 def _seed_profile(db: Session, student: Student) -> None:
-    if student.bio:  # already has a profile
-        return
     student.bio = SAMPLE_PROFILE["bio"]
     student.mood_sticker = SAMPLE_PROFILE["mood_sticker"]
     student.mood_set_at = datetime.now(timezone.utc)
@@ -154,10 +151,12 @@ def seed(db: Session, password: str = "", admin_email: str | None = None) -> See
         hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
         _ensure_student(db, admin_email or f"admin@{domain}", hashed, summary, name="Admin", role="admin")
         for i, sample in enumerate(SAMPLE_STUDENTS):
-            student = _ensure_student(
+            student, created = _ensure_student(
                 db, f"{sample.handle}@{domain}", hashed, summary,
                 name=sample.name, batch=sample.batch, department=sample.department, role="student",
             )
+            if not created:  # already there: never re-add posts or overwrite what the student changed
+                continue
             _seed_sample(db, sample, student, summary)
             if i == 0:
                 _seed_profile(db, student)

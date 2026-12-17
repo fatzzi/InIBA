@@ -86,3 +86,34 @@ def test_seeded_student_can_log_in_and_see_zones_and_posts(client, db_session):
     feed = client.get("/feed", headers=headers)
     assert feed.status_code == 200, feed.text
     assert len(feed.json()["items"]) > 0
+
+
+def test_a_sample_account_whose_posts_were_deleted_gets_nothing_back(db_session):
+    seed(db_session, password=PASSWORD)
+    sara = db_session.scalar(select(Student).where(Student.email == f"sara.a@{DOMAIN}"))
+    for post in db_session.scalars(select(Post).where(Post.author_id == sara.id)):
+        db_session.delete(post)
+    sara.societies.clear()
+    sara.bio, sara.tags = "", []
+    db_session.commit()
+
+    again = seed(db_session, password=PASSWORD)  # the hosted API runs the seed on every restart
+
+    assert count_posts(db_session, sara) == 0
+    assert sara.societies == [] and sara.bio == "" and sara.tags == []
+    assert (again.students, again.posts) == (0, 0)
+
+
+def test_a_real_student_with_a_sample_email_is_not_given_sample_data(db_session):
+    sara = Student(email=f"sara.a@{DOMAIN}", password_hash="x", name="Sara (real)", is_verified=True)
+    db_session.add(sara)
+    db_session.commit()
+
+    seed(db_session, password=PASSWORD)
+
+    assert count_posts(db_session, sara) == 0
+    assert sara.societies == [] and not sara.bio and not sara.tags
+
+
+def count_posts(db, student) -> int:
+    return db.scalar(select(func.count()).select_from(Post).where(Post.author_id == student.id))
