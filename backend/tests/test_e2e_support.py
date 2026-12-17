@@ -67,6 +67,9 @@ def test_production_refuses_to_start_with_a_fixed_code():
         supabase_url="https://p.supabase.co",
         supabase_service_key="k",
         smtp_host="smtp.example.com",
+        sightengine_api_user="test-user",
+        sightengine_api_secret="test-secret",
+
     )
     assert Settings(**good).production_problems() == []
     assert Settings(**good, dev_fixed_otp="123456").production_problems() == [
