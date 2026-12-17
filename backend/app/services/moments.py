@@ -19,7 +19,7 @@ from app.config import Settings, get_settings
 from app.models import MomentWindow, DeviceToken, Post, Student
 from app.schemas.moments import MomentStatus
 from app.services.profile import CAMPUS_TZ
-from app.services.push import send_moment_push
+
 
 if TYPE_CHECKING:
     from app.services.push import PushSender
