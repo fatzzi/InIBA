@@ -25,11 +25,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
-    ref.read(authProvider.notifier).login(_email.text.trim(), _password.text);
+    final email = _email.text.trim().toLowerCase();
+    final auth = ref.read(authProvider.notifier);
+    final error = await auth.login(email, _password.text);
+    // Success: the router opens the feed (or Profile Setup) by itself.
+    if (error == null || !error.needsVerification || !mounted) return;
+
+    // Signed up but never entered the OTP: send a fresh code and open 1.4.
+    await auth.resendOtp(email);
+    if (mounted) context.push('/verify', extra: email);
   }
 
   @override

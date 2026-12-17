@@ -1,74 +1,30 @@
-"""Student search endpoint (SCRUM-27)."""
+"""Student search (API doc 3.1; SCRUM-27).
 
-from typing import Optional
+GET /students/search?q=sara&offset=0&limit=20 -> 200 {"isMore", "items": [{studentId, name, batch,
+department, profilePhoto}]}; 400 when q is empty; 401 without a valid token.
+"""
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.media_urls import absolute_url_fn
 from app.models import Student
-from app.pagination import DEFAULT_LIMIT
-from app.schemas.profile import StudentSearchOut
+from app.pagination import DEFAULT_LIMIT, MAX_LIMIT
+from app.schemas.search import StudentSearchPage
 from app.security import get_current_user
+from app.services import search as svc
 
 router = APIRouter(prefix="/students", tags=["students"])
 
 
-@router.get("/search", response_model=list[StudentSearchOut])
+@router.get("/search", response_model=StudentSearchPage, response_model_by_alias=True)
 def search_students(
     request: Request,
-    q: Optional[str] = Query(None, description="Search by student name or batch"),
-    name: Optional[str] = Query(None, description="Filter by student name"),
-    batch: Optional[str] = Query(None, description="Filter by batch"),
-    limit: int = Query(DEFAULT_LIMIT, ge=1, le=50),
+    q: str = Query(..., description="Name or batch to search for"),
     offset: int = Query(0, ge=0),
+    limit: int = Query(DEFAULT_LIMIT, ge=1, le=MAX_LIMIT, description="Default 20, max 50"),
+    _: Student = Depends(get_current_user),
     db: Session = Depends(get_db),
-    current_student: Student = Depends(get_current_user),
-):
-    q = q.strip() if q else None
-    name = name.strip() if name else None
-    batch = batch.strip() if batch else None
-
-    if not any([q, name, batch]):
-        return []
-
-    query = db.query(Student).filter(
-        Student.id != current_student.id,
-        Student.is_verified.is_(True),
-        Student.is_suspended.is_(False),
-    )
-
-    if q:
-        query = query.filter(
-            or_(
-                Student.name.ilike(f"%{q}%"),
-                Student.batch.ilike(f"%{q}%"),
-            )
-        )
-    if name:
-        query = query.filter(Student.name.ilike(f"%{name}%"))
-    if batch:
-        query = query.filter(Student.batch.ilike(f"%{batch}%"))
-
-    students = (
-        query.order_by(Student.name.asc().nulls_last())
-        .offset(offset)
-        .limit(limit)
-        .all()
-    )
-
-    url_fn = absolute_url_fn(request)
-
-    return [
-        StudentSearchOut(
-            student_id=s.id,
-            name=s.name,
-            batch=s.batch,
-            department=s.department,
-            profile_photo=url_fn(s.profile_photo) if s.profile_photo else None,
-            mood_sticker=s.mood_sticker,
-        )
-        for s in students
-    ]
+) -> StudentSearchPage:
+    return svc.search(db, q, offset, limit, absolute_url_fn(request))

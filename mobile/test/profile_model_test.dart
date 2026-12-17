@@ -46,6 +46,20 @@ void main() {
     expect(p.name, 'IBA student');
     expect(p.societies, isEmpty);
     expect(p.posts.items, isEmpty);
+    expect(p.autoTags, isEmpty);
+  });
+
+  test('Profile reads the server-made autoTags apart from the student tags (SCRUM-35)', () {
+    final p = Profile.fromJson({...contractExample, 'autoTags': ['on fire', 'bookworm']});
+    expect(p.tags, ['need coffee']);
+    expect(p.autoTags, ['on fire', 'bookworm']);
+    expect(p.copyWith(tags: ['chai']).autoTags, ['on fire', 'bookworm']);
+  });
+
+  test('ProfileEdit sends tags only when given', () {
+    expect(const ProfileEdit(bio: '', societies: []).toJson().containsKey('tags'), isFalse);
+    expect(const ProfileEdit(bio: '', societies: [], tags: []).toJson()['tags'], isEmpty);
+    expect(const ProfileEdit(bio: '', societies: [], tags: ['chai']).toJson()['tags'], ['chai']);
   });
 
   test('HttpProfileRepository sends the token and paging params', () async {
@@ -111,6 +125,22 @@ void main() {
     expect(body, contains('name="profilePhoto"; filename="profile.jpg"'));
     expect(body, contains('name="moodSticker"'));
     expect(body, contains('["IEEE","Drama Society"]'));
+    expect(body, isNot(contains('name="tags"')));
+  });
+
+  test('multipart PATCH sends own tags as a JSON array', () async {
+    late String body;
+    final client = MockClient((req) async {
+      body = latin1.decode(req.bodyBytes);
+      return http.Response(jsonEncode(contractExample), 200);
+    });
+    final repo = HttpProfileRepository(ApiClient(baseUrl: 'http://x', httpClient: client));
+    await repo.updateProfile(
+      12,
+      ProfileEdit(bio: 'b', societies: const [], tags: const ['chai', 'night owl'], photoJpeg: Uint8List.fromList([1])),
+    );
+    expect(body, contains('name="tags"'));
+    expect(body, contains('["chai","night owl"]'));
   });
 
   test('a rejected PATCH surfaces the server message', () async {

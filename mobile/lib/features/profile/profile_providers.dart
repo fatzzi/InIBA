@@ -3,29 +3,40 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../auth/presentation/auth_controller.dart';
 import 'profile_model.dart';
 import 'profile_repository.dart';
 
-// --- Dev wiring until login exists (SCRUM-24/25/26). Each one is meant to be replaced. ---
+// --- Wiring to the logged-in session (SCRUM-26) ---
 
-/// Backend base URL, e.g. `--dart-define=API_BASE_URL=http://10.0.2.2:8000` on the Android emulator.
-/// Empty means "no backend": the app uses [FakeProfileRepository].
-final apiBaseUrlProvider = Provider<String>((_) => const String.fromEnvironment('API_BASE_URL'));
+/// Backend base URL: the same one the auth screens use ([kBaseUrl], set with
+/// `--dart-define=API_BASE_URL=...`). Run with `--dart-define=FAKE_DATA=true`
+/// to use [FakeProfileRepository] sample data instead of a backend.
+final apiBaseUrlProvider = Provider<String>(
+  (_) => const bool.fromEnvironment('FAKE_DATA') ? '' : kBaseUrl,
+);
 
-/// Bearer token. Dev only (`--dart-define=DEV_TOKEN=...`); SCRUM-26 moves this to secure storage.
-final authTokenProvider = Provider<String?>((_) {
-  const token = String.fromEnvironment('DEV_TOKEN');
-  return token.isEmpty ? null : token;
-});
+/// Bearer token from the current session (stored in secure storage).
+final authTokenProvider = Provider<String?>(
+  (ref) => ref.watch(authProvider.select((a) => a.token)),
+);
 
-/// The logged-in student's id. Dev only (`--dart-define=DEV_STUDENT_ID=2`); login will provide it.
-final currentStudentIdProvider =
-    Provider<int>((_) => const int.fromEnvironment('DEV_STUDENT_ID', defaultValue: 1));
+/// The logged-in student's id, from the login/verify response or the JWT.
+final currentStudentIdProvider = Provider<int>(
+  (ref) => ref.watch(authProvider.select((a) => a.studentId)) ?? 0,
+);
 
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
   final baseUrl = ref.watch(apiBaseUrlProvider);
   if (baseUrl.isEmpty) return FakeProfileRepository();
-  return HttpProfileRepository(ApiClient(baseUrl: baseUrl, token: ref.watch(authTokenProvider)));
+  return HttpProfileRepository(
+    ApiClient(
+      baseUrl: baseUrl,
+      token: ref.watch(authTokenProvider),
+      // Token expired or revoked -> back to Log In.
+      onUnauthorized: () => ref.read(authProvider.notifier).sessionExpired(),
+    ),
+  );
 });
 
 // --- Profile state ---
@@ -119,6 +130,7 @@ class ProfileController extends AutoDisposeFamilyAsyncNotifier<ProfileState, int
       moodSticker: edit.moodSticker,
       clearMood: edit.moodSticker == null,
       societies: edit.societies,
+      tags: edit.tags,
     );
     state = AsyncData(before.copyWith(profile: optimistic, localPhoto: edit.photoJpeg, saving: true));
     try {
@@ -137,3 +149,66 @@ class ProfileController extends AutoDisposeFamilyAsyncNotifier<ProfileState, int
 
 final profileControllerProvider =
     AsyncNotifierProvider.autoDispose.family<ProfileController, ProfileState, int>(ProfileController.new);
+
+// --- Timeline (SCRUM-80) ---
+
+class TimelineState {
+  const TimelineState({
+    required this.days,
+    required this.isMore,
+    this.loadingMore = false,
+    this.loadMoreError,
+  });
+
+  final List<TimelineDay> days;
+  final bool isMore;
+  final bool loadingMore;
+  final String? loadMoreError;
+
+  TimelineState copyWith({
+    List<TimelineDay>? days,
+    bool? isMore,
+    bool? loadingMore,
+    String? loadMoreError,
+    bool clearError = false,
+  }) =>
+      TimelineState(
+        days: days ?? this.days,
+        isMore: isMore ?? this.isMore,
+        loadingMore: loadingMore ?? this.loadingMore,
+        loadMoreError: clearError ? null : (loadMoreError ?? this.loadMoreError),
+      );
+}
+
+/// A student's daily timeline, a page of days at a time. Only loaded when the Timeline tab is opened.
+class TimelineController extends AutoDisposeFamilyAsyncNotifier<TimelineState, int> {
+  @override
+  Future<TimelineState> build(int studentId) async {
+    final page = await ref.watch(profileRepositoryProvider).fetchTimeline(studentId, offset: 0);
+    return TimelineState(days: page.items, isMore: page.isMore);
+  }
+
+  Future<void> loadMore() async {
+    final current = state.valueOrNull;
+    if (current == null || !current.isMore || current.loadingMore) return;
+    state = AsyncData(current.copyWith(loadingMore: true, clearError: true));
+    try {
+      // The offset counts days, not posts.
+      final page = await ref.read(profileRepositoryProvider).fetchTimeline(arg, offset: current.days.length);
+      state = AsyncData(current.copyWith(
+        days: [...current.days, ...page.items],
+        isMore: page.isMore,
+        loadingMore: false,
+        clearError: true,
+      ));
+    } on Exception catch (e) {
+      state = AsyncData(current.copyWith(
+        loadingMore: false,
+        loadMoreError: e is ApiException ? e.message : 'Could not load more days.',
+      ));
+    }
+  }
+}
+
+final timelineControllerProvider =
+    AsyncNotifierProvider.autoDispose.family<TimelineController, TimelineState, int>(TimelineController.new);

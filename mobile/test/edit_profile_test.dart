@@ -185,4 +185,71 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Edit profile'), findsNothing);
   });
+
+  // ---------- own tags (SCRUM-35) ----------
+
+  Future<void> addTag(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.byKey(const Key('add-tag')));
+    await tester.tap(find.byKey(const Key('add-tag')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('tag-field')), text);
+    await tester.pump();
+  }
+
+  testWidgets('students can add and remove their own tags', (tester) async {
+    final repo = await openEditor(tester);
+    expect(find.widgetWithText(InputChip, '#nightowl'), findsOneWidget);
+    expect(find.widgetWithText(InputChip, '#chai'), findsOneWidget);
+    expect(find.text('on fire'), findsNothing); // auto tags are not editable
+
+    await addTag(tester, '  #library regular ');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Remove nightowl'));
+    await tester.tap(find.byTooltip('Remove nightowl'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(repo.edits.single.tags, ['chai', 'library regular']);
+    expect(find.widgetWithText(Pill, '#library regular'), findsOneWidget);
+    expect(find.widgetWithText(Pill, '#nightowl'), findsNothing);
+  });
+
+  testWidgets('a duplicate tag cannot be added', (tester) async {
+    await openEditor(tester);
+    await addTag(tester, 'CHAI');
+    expect(find.text('You already have this tag'), findsOneWidget);
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Add')).onPressed, isNull);
+  });
+
+  testWidgets('a tag stops at 20 characters', (tester) async {
+    await openEditor(tester);
+    await addTag(tester, 'x' * 30);
+    final field = tester.widget<TextField>(find.byKey(const Key('tag-field')));
+    expect(field.controller!.text.length, 20);
+  });
+
+  testWidgets('add tag disappears at 5 tags', (tester) async {
+    await openEditor(tester);
+    for (final t in ['one', 'two', 'three']) {
+      await addTag(tester, t);
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.byKey(const Key('add-tag')), findsNothing);
+  });
+
+  testWidgets('a rejected tag save rolls the tags back', (tester) async {
+    final repo = await openEditor(tester);
+    repo.failWith = ApiException(400, 'Too many tags');
+    await addTag(tester, 'new');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Too many tags'), findsOneWidget);
+    expect(find.widgetWithText(Pill, '#new'), findsNothing);
+    expect(find.widgetWithText(Pill, '#chai'), findsOneWidget);
+  });
 }

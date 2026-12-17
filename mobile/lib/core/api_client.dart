@@ -8,7 +8,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/presentation/auth_controller.dart';
 
-const String kBaseUrl = 'http://10.0.2.2:8000';
+/// Backend address. Default works on the Android emulator (10.0.2.2 = your PC).
+/// Other devices: `flutter run --dart-define=API_BASE_URL=http://localhost:8000`
+/// (Windows/Chrome/iOS simulator) or your PC's Wi-Fi IP for a real phone.
+const String kBaseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: 'http://10.0.2.2:8000',
+);
 /// Error from the API, using its standard `{code, message}` body (API doc 1.3).
 class ApiException implements Exception {
   ApiException(this.code, this.message);
@@ -22,11 +28,18 @@ class ApiException implements Exception {
 
 /// Thin JSON client: base URL, bearer token, and the shared error model.
 class ApiClient {
-  ApiClient({required this.baseUrl, this.token, http.Client? httpClient})
-      : _http = httpClient ?? http.Client();
+  ApiClient({
+    required this.baseUrl,
+    this.token,
+    this.onUnauthorized,
+    http.Client? httpClient,
+  }) : _http = httpClient ?? http.Client();
 
   final String baseUrl;
   final String? token;
+
+  /// Called on any 401, e.g. to log the student out when the token expired (SCRUM-26).
+  final void Function()? onUnauthorized;
   final http.Client _http;
 
   Map<String, String> get _headers => {
@@ -51,6 +64,11 @@ class ApiClient {
       throw ApiException(0, 'Could not reach the server. Check your connection.');
     }
     return _decode(res);
+  }
+
+  Future<Map<String, dynamic>> deleteJson(String path) async {
+    final req = http.Request('DELETE', uri(path))..headers.addAll(_headers);
+    return _send(req);
   }
 
   /// Send a JSON body with [method] (e.g. PATCH).
@@ -89,6 +107,7 @@ class ApiClient {
   }
 
   Map<String, dynamic> _decode(http.Response res) {
+    if (res.statusCode == 401) onUnauthorized?.call();
     Object? body;
     try {
       body = res.body.isEmpty ? null : jsonDecode(res.body);
@@ -108,8 +127,10 @@ class ApiClient {
   final dio = Dio(
     BaseOptions(
       baseUrl: kBaseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 10),
+      // The hosted API (Render free plan) sleeps after 15 min idle and takes ~30-50 s to wake up.
+      // With 10 s the first login after a quiet spell always failed with "Network error".
+      connectTimeout: const Duration(seconds: 60),
+      receiveTimeout: const Duration(seconds: 60),
     ),
   );
   dio.interceptors.add(

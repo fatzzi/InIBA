@@ -33,18 +33,21 @@ def test_one_reaction_per_student_per_post(db_session):
         db_session.commit()
 
 
-def test_duplicate_report_rejected(db_session):
+def test_report_again_after_decision_is_allowed(db_session):
+    """SCRUM-50: API doc 3.9 / 5.5 only forbid a second *pending* report (409, checked in
+    app/services/reports.py and tests/test_reports.py). Once the team has decided, the same
+    student may report the same post again, so the table no longer has a unique constraint."""
     a, b = _student("a@khi.iba.edu.pk"), _student("b@khi.iba.edu.pk")
     db_session.add_all([a, b])
     db_session.flush()
     p = Post(author_id=b.id, content="x")
     db_session.add(p)
     db_session.flush()
-    db_session.add(Report(reporter_id=a.id, post_id=p.id, reason="spam"))
+    db_session.add(Report(reporter_id=a.id, post_id=p.id, reason="spam", status="ignored"))
     db_session.commit()
     db_session.add(Report(reporter_id=a.id, post_id=p.id, reason="spam again"))
-    with pytest.raises(IntegrityError):
-        db_session.commit()
+    db_session.commit()
+    assert db_session.query(Report).filter_by(reporter_id=a.id, post_id=p.id).count() == 2
 
 
 def test_email_must_be_unique(db_session):

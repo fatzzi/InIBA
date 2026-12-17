@@ -7,12 +7,14 @@ from sqlalchemy import (
     Date,
     DateTime,
     JSON,
+    Index,
     ForeignKey,
     Integer,
     String,
     Text,
     UniqueConstraint,
     text,
+    true as sa_true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -95,6 +97,8 @@ class Post(Base):
     location_tag_id: Mapped[int | None] = mapped_column(ForeignKey("location_tags.id"), index=True)
     is_moment: Mapped[bool] = mapped_column(Boolean, default=False)
     is_removed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # SCRUM-87: the author can turn the comment thread off when posting; reactions always stay on.
+    comments_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
     author: Mapped[Student] = relationship(back_populates="posts")
@@ -126,13 +130,17 @@ class Comment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     post: Mapped[Post] = relationship(back_populates="comments")
+    author: Mapped[Student] = relationship()
 
 
 class Report(Base):
     __tablename__ = "reports"
+    # SCRUM-50: a student may have only one *pending* (status "open") report per post or account
+    # (API doc 3.9 / 5.5, 409). They may report again after the team decided, so this is checked in
+    # code (app/services/reports.py), not with a unique constraint (migration 0006 removed those).
     __table_args__ = (
-        UniqueConstraint("reporter_id", "post_id", name="uq_report_reporter_post"),
-        UniqueConstraint("reporter_id", "reported_student_id", name="uq_report_reporter_student"),
+        Index("ix_reports_reporter_post", "reporter_id", "post_id"),
+        Index("ix_reports_reporter_student", "reporter_id", "reported_student_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -144,6 +152,40 @@ class Report(Base):
     decided_by: Mapped[int | None] = mapped_column(ForeignKey("students.id"))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Feedback(Base):
+    """SCRUM-81: feedback or an app rating sent from Settings (API doc: POST /feedback; Deliverable 3 6.2.11;
+    wireframe 5.8). At least one of rating (1-5 stars) and message is set; the service checks that."""
+
+    __tablename__ = "feedback"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True)
+    rating: Mapped[int | None] = mapped_column(Integer)
+    message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Event(Base):
+    """SCRUM-85: a campus calendar event. Admins add them; students see the upcoming ones.
+
+    An event is past once its end (or, with no end, its start) is before now; GET /events hides past events."""
+
+    __tablename__ = "events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str | None] = mapped_column(Text)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    location_tag_id: Mapped[int | None] = mapped_column(ForeignKey("location_tags.id", ondelete="SET NULL"))
+    society_id: Mapped[int | None] = mapped_column(ForeignKey("societies.id", ondelete="SET NULL"), index=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("students.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    zone: Mapped["LocationTag | None"] = relationship()
+    society: Mapped["Society | None"] = relationship()
 
 
 class Highlight(Base):
@@ -161,6 +203,8 @@ class HighlightPost(Base):
 
     highlight_id: Mapped[int] = mapped_column(ForeignKey("highlights.id", ondelete="CASCADE"), primary_key=True)
     post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    # SCRUM-37: order of posts inside the highlight; position 0 is the cover.
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
 
 
 class SpottedAt(Base):
@@ -193,3 +237,5 @@ class MomentWindow(Base):
     day: Mapped[date] = mapped_column(Date)
     opens_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # SCRUM-82: set once the "your IBA Moment is open" push was sent, so it goes out only once per day.
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
