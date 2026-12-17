@@ -113,6 +113,7 @@ class FakeProfileRepository implements ProfileRepository {
       streak: 7,
       tags: ['nightowl', 'chai'],
       autoTags: ['on fire', 'night owl'],
+      frequentlyFound: ['Library', 'CED', 'AMAN Tower'],
     ),
     2: Profile(
       studentId: 2,
@@ -175,6 +176,7 @@ class FakeProfileRepository implements ProfileRepository {
       streak: p.streak,
       tags: p.tags,
       autoTags: p.autoTags,
+      frequentlyFound: p.frequentlyFound,
       posts: _page(studentId, 0, limit),
     );
   }
