@@ -9,6 +9,7 @@ import '../features/feed/feed_providers.dart';
 import '../features/feed/filter_sheet.dart';
 import '../features/feed/post_card.dart';
 import '../features/feed/post_detail_screen.dart';
+import '../features/heatmap/campus_activity_screen.dart';
 import '../features/profile/profile_providers.dart';
 
 /// Main feed (SCRUM-41, wireframe 2-1): a scrollable list of post cards, newest first, that loads the next page
@@ -169,6 +170,16 @@ class FeedScreen extends ConsumerWidget {
                     onPressed: () => showFilterSheet(context),
                     child: Text('Filter · ${filters.count}'),
                   ),
+          ),
+          // SCRUM-86: campus heat map; tapping a zone filters the feed to it.
+          IconButton(
+            key: const Key('heatmap-button'),
+            tooltip: 'Campus today',
+            icon: const Icon(Icons.local_fire_department_outlined),
+            onPressed: () async {
+              final zone = await openCampusActivity(context);
+              if (zone != null) setFilters(FeedFilters(zone: zone));
+            },
           ),
         ],
       ),
