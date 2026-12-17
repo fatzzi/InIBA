@@ -53,7 +53,7 @@ The biggest catches right now are that the live server is a few merges behind ma
 
 ### 2. Server (iniba-api on Render)
 
-- [ ] Deploy the latest main. The live deploy is PR #52 (Brevo fix) from 12 Dec. PRs #49 (feed lock), #53 (docs) and #54 (Help & FAQ and feedback, with a new database migration) were merged after that, and auto-deploy doesn't always run, so someone with access to the Render workspace should start a manual deploy of main.
+- [ ] Deploy the latest main. The live deploy is PR #52 (Brevo fix) from 12 Dec. Merged since then: #49 (feed lock), #53 (docs), #54 (Help & FAQ and feedback, database change 0008) and #55 (campus calendar, database change 0009). #57 (comment toggle) will add database change 0010 when it merges. Auto-deploy doesn't always run, so someone with access to the Render workspace should start a manual deploy of main, which applies the database changes in order on startup.
 - [ ] Check the environment variables in the Render dashboard: BREVO_API_KEY and SMTP_FROM_EMAIL (a sender verified in Brevo) for OTP emails, FIREBASE_CREDENTIALS for pushes, SUPABASE_URL and SUPABASE_SERVICE_KEY for photos, and SEED_PASSWORD for the sample accounts. DEV_FIXED_OTP must not be set, or the server refuses to start in production.
 - [ ] BREVO_API_KEY must be an API key (starts with xkeysib-), not an SMTP key (xsmtpsib-), from the same Brevo account where SMTP_FROM_EMAIL is a verified sender.
 - [ ] In Brevo, under Security, Authorized IPs, either turn off IP blocking for API keys or add Render's outbound IPs. Otherwise sign up fails with 503 and the Render logs show "unrecognised IP address".
