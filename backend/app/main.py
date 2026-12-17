@@ -39,6 +39,7 @@ app.include_router(auth.router)
 app.include_router(spotted.router)  # SCRUM-38: GET/PUT /spotted-at
 app.include_router(reports.router)  # SCRUM-50: POST /posts/{id}/report, /students/{id}/report
 app.include_router(profile.router)
+app.include_router(students.router)
 app.include_router(posts.router)
 app.include_router(reactions.router)  # SCRUM-46
 app.include_router(comments.router)  # SCRUM-47
