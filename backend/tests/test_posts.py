@@ -4,12 +4,14 @@ from datetime import datetime, timedelta, timezone
 from io import BytesIO
 
 import pytest
+from fastapi import HTTPException
 from PIL import Image
 from sqlalchemy import select
 
-from app.security import get_current_user
+from app import storage
 from app.main import app
 from app.models import Comment, Highlight, HighlightPost, LocationTag, MomentWindow, Post, Reaction, Report, Student
+from app.security import get_current_user
 from app.services.profile import CAMPUS_TZ
 from app.storage import LocalImageStore, get_image_store
 
@@ -151,8 +153,6 @@ def test_bad_front_image_writes_no_back_image(login, people, media):
 
 
 def test_image_over_10_mb_is_400(login, people, media, monkeypatch):
-    import app.storage as storage
-
     monkeypatch.setattr(storage, "POST_IMAGE_MAX_BYTES", 1000)
     a, _, _ = people
     res = login(a).post("/posts", files=_files(_img()))
@@ -276,3 +276,102 @@ def test_all_post_routes_need_login(client, people):
     assert client.post("/posts", data={"content": "hi"}).status_code == 401
     assert client.get("/posts/1").status_code == 401
     assert client.delete("/posts/1").status_code == 401
+
+
+# ---------- image moderation (Sightengine) ----------
+
+SAFE = {
+    "nudity": {"sexual_activity": 0.01, "sexual_display": 0.01, "erotica": 0.01, "very_suggestive": 0.02},
+    "gore": {"prob": 0.01},
+}
+
+
+def _enable(monkeypatch, result=None, boom=False):
+    monkeypatch.setattr(storage, "_moderation_enabled", lambda: True)
+
+    def fake(data):
+        if boom:
+            raise RuntimeError("down")
+        return result
+
+    monkeypatch.setattr(storage, "_safe_search", fake)
+
+
+def _with(base, **changes):
+    out = {"nudity": dict(base["nudity"]), "gore": dict(base["gore"])}
+    for key, value in changes.items():
+        section, field = key.split("__")
+        out[section][field] = value
+    return out
+
+
+def test_moderation_blocks_explicit_nudity(monkeypatch):
+    _enable(monkeypatch, _with(SAFE, nudity__erotica=0.95))
+    with pytest.raises(HTTPException) as e:
+        storage.check_image_is_safe(b"x", "imageBack")
+    assert e.value.status_code == 400
+
+
+def test_moderation_blocks_very_suggestive(monkeypatch):
+    _enable(monkeypatch, _with(SAFE, nudity__very_suggestive=0.95))
+    with pytest.raises(HTTPException) as e:
+        storage.check_image_is_safe(b"x", "imageBack")
+    assert e.value.status_code == 400
+
+
+def test_moderation_blocks_gore(monkeypatch):
+    _enable(monkeypatch, _with(SAFE, gore__prob=0.9))
+    with pytest.raises(HTTPException) as e:
+        storage.check_image_is_safe(b"x", "imageBack")
+    assert e.value.status_code == 400
+
+
+def test_moderation_allows_safe_image(monkeypatch):
+    _enable(monkeypatch, SAFE)
+    storage.check_image_is_safe(b"x", "imageBack")  # no exception
+
+
+def test_moderation_fails_closed_when_service_down(monkeypatch):
+    _enable(monkeypatch, boom=True)
+    with pytest.raises(HTTPException) as e:
+        storage.check_image_is_safe(b"x", "imageBack")
+    assert e.value.status_code == 503
+
+
+def test_moderation_fails_closed_on_unexpected_response(monkeypatch):
+    _enable(monkeypatch, {"status": "success"})  # no nudity/gore keys
+    with pytest.raises(HTTPException) as e:
+        storage.check_image_is_safe(b"x", "imageBack")
+    assert e.value.status_code == 503
+
+
+def test_moderation_off_skips_the_check(monkeypatch):
+    monkeypatch.setattr(storage, "_moderation_enabled", lambda: False)
+    monkeypatch.setattr(storage, "_safe_search", lambda d: (_ for _ in ()).throw(AssertionError("must not be called")))
+    storage.check_image_is_safe(b"x", "imageBack")
+
+
+class _Resp:
+    def __init__(self, code, body):
+        self.status_code = code
+        self._body = body
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError("http error")
+
+    def json(self):
+        return self._body
+
+
+def test_safe_search_retries_once_on_rate_limit(monkeypatch):
+    calls = []
+
+    def fake_post(*args, **kwargs):
+        calls.append(1)
+        return _Resp(429, {}) if len(calls) == 1 else _Resp(200, {"status": "success"})
+
+    monkeypatch.setattr(storage.httpx, "post", fake_post)  # no real network
+    monkeypatch.setattr(storage.time, "sleep", lambda s: None)
+    assert storage._safe_search(b"x")["status"] == "success"
+    assert len(calls) == 2

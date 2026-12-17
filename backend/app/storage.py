@@ -5,6 +5,8 @@ running that backend has the files. `SupabaseImageStore` uploads to a shared buc
 image. `IMAGE_STORE` in `.env` picks one (see docs/environment.md, "Shared team database").
 """
 
+import logging
+import time
 import uuid
 from io import BytesIO
 from pathlib import Path
@@ -24,6 +26,14 @@ SQUARE_TOLERANCE = 0.02  # 1:1 within 2%
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 POST_IMAGE_MAX_BYTES = 10 * 1024 * 1024
 _FORMATS = {"JPEG": "jpg", "PNG": "png"}
+
+SIGHTENGINE_URL = "https://api.sightengine.com/1.0/check.json"
+SIGHTENGINE_MODELS = "nudity-2.1,gore-2.0"
+
+# Starting thresholds (scores are 0-1). Tune with your own test images.
+EXPLICIT_THRESHOLD = 0.5  # sexual_activity / sexual_display / erotica
+VERY_SUGGESTIVE_THRESHOLD = 0.9
+GORE_THRESHOLD = 0.7
 
 
 class ImageStore(Protocol):
@@ -81,6 +91,54 @@ def get_image_store() -> ImageStore:
     return LocalImageStore()
 
 
+def _moderation_enabled() -> bool:
+    s = get_settings()
+    return bool(s.sightengine_api_user and s.sightengine_api_secret)
+
+
+def _safe_search(data: bytes) -> dict:
+    s = get_settings()
+    for attempt in range(2):
+        resp = httpx.post(
+            SIGHTENGINE_URL,
+            data={  # form body, so the secret never ends up in a URL or log line
+                "models": SIGHTENGINE_MODELS,
+                "api_user": s.sightengine_api_user,
+                "api_secret": s.sightengine_api_secret,
+            },
+            files={"media": ("upload", data)},
+            timeout=10,
+        )
+        if resp.status_code == 429 and attempt == 0:  # free tier: 1 request per second
+            time.sleep(1.1)
+            continue
+        break
+    resp.raise_for_status()
+    result = resp.json()
+    if result.get("status") != "success":
+        raise RuntimeError("sightengine error")
+    return result
+
+
+def check_image_is_safe(data: bytes, field: str) -> None:
+    """Block explicit or violent images before anything is stored. Fails closed."""
+    if not _moderation_enabled():
+        return
+    try:
+        result = _safe_search(data)
+        nudity = result["nudity"]
+        explicit = max(nudity["sexual_activity"], nudity["sexual_display"], nudity["erotica"])
+        very_suggestive = nudity["very_suggestive"]
+        gore = result["gore"]["prob"]
+    except Exception:
+        # log that it failed, never the image, the credentials or the response body
+        logging.getLogger(__name__).warning("Image moderation unavailable")
+        raise HTTPException(503, "We couldn't check your image right now. Please try again.")
+
+    if explicit >= EXPLICIT_THRESHOLD or very_suggestive >= VERY_SUGGESTIVE_THRESHOLD or gore >= GORE_THRESHOLD:
+        raise HTTPException(400, f"{field} was blocked because it may contain inappropriate content")
+
+
 def validate_profile_photo(data: bytes) -> str:
     """Return the file extension for a valid profile photo, or raise 400.
 
@@ -100,6 +158,7 @@ def validate_profile_photo(data: bytes) -> str:
         raise HTTPException(400, f"Profile photo must be at least {PROFILE_PHOTO_MIN_SIDE}x{PROFILE_PHOTO_MIN_SIDE}")
     if abs(w - h) > SQUARE_TOLERANCE * max(w, h):
         raise HTTPException(400, "Profile photo must be square (1:1)")
+    check_image_is_safe(data, "Profile photo")
     return _FORMATS[fmt]
 
 
@@ -118,4 +177,5 @@ def validate_post_image(data: bytes, field: str) -> str:
         raise HTTPException(400, f"{field} must be a JPEG or PNG image")
     if fmt not in _FORMATS:
         raise HTTPException(400, f"{field} must be a JPEG or PNG image")
+    check_image_is_safe(data, field)
     return _FORMATS[fmt]

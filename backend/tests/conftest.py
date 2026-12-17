@@ -5,6 +5,8 @@ os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["SMTP_HOST"] = ""  # tests must never send real email
 os.environ["FIREBASE_CREDENTIALS"] = ""  # tests must never send real pushes
 os.environ["MOMENT_PUSH_INTERVAL_SECONDS"] = "0"  # no background checker in tests
+os.environ["SIGHTENGINE_API_USER"] = ""    # tests must never call Sightengine
+os.environ["SIGHTENGINE_API_SECRET"] = ""
 
 import pytest
 from fastapi.testclient import TestClient

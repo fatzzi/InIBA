@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     firebase_credentials: str = ""
     # How often the API checks for windows that just opened. 0 turns the checker off (tests do this).
     moment_push_interval_seconds: int = 30
+    #moderation 
+    sightengine_api_user: str = "230974553"      # Sightengine dashboard > API user. Empty = moderation off (dev and tests)
+    sightengine_api_secret: str = "jcUoDKosE9KCXoLL2SuormFnWGs8sS7J "    # secret: .env only, never commit
 
     @model_validator(mode="after")
     def _moment_hours_fit(self) -> "Settings":
@@ -58,6 +61,8 @@ class Settings(BaseSettings):
         if self.environment != "production":
             return []
         problems = []
+        if not self.sightengine_api_user or not self.sightengine_api_secret:
+            problems.append("SIGHTENGINE_API_USER and SIGHTENGINE_API_SECRET are required so uploaded images are moderated")
         if self.jwt_secret == "change-me" or len(self.jwt_secret) < 32:
             problems.append("JWT_SECRET must be a random value of 32+ characters")
         if self.database_url.startswith("sqlite"):

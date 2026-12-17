@@ -58,7 +58,7 @@ def test_get_image_store_picks_from_settings(monkeypatch):
     )
     assert isinstance(storage.get_image_store(), SupabaseImageStore)
 
-        # Blank the keys explicitly: Settings() also reads backend/.env, which may hold real ones.
+    # Blank the keys explicitly: Settings() also reads backend/.env, which may hold real ones.
     monkeypatch.setattr(
         storage, "get_settings", lambda: Settings(image_store="supabase", supabase_url="", supabase_service_key="")
     )
@@ -75,6 +75,8 @@ def _prod(**overrides) -> Settings:
         supabase_url="https://p.supabase.co",
         supabase_service_key="k",
         smtp_host="smtp.example.com",
+        sightengine_api_user="u",
+        sightengine_api_secret="s",
     )
     return Settings(**{**good, **overrides})
 
@@ -91,6 +93,8 @@ def test_production_settings_ok():
         {"image_store": "local"},
         {"supabase_service_key": ""},
         {"smtp_host": ""},
+        {"sightengine_api_user": ""},
+        {"sightengine_api_secret": ""},
     ],
 )
 def test_production_refuses_unsafe_settings(overrides):

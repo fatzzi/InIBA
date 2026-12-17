@@ -42,6 +42,8 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)) -> RegisterRe
         student = Student(email=body.email, password_hash=hash_password(body.password), name=body.name)
         db.add(student)
     else:
+        #scrum57
+        enforce_resend_cooldown(db, student)  # NEW
         student.password_hash = hash_password(body.password)
         student.name = body.name
     db.flush()  # assigns student.id so the OTP row can reference it
