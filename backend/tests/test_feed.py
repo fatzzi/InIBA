@@ -67,7 +67,7 @@ def test_items_use_the_full_post_shape(login, people, db_session):
     item = login(b).get("/feed").json()["items"][0]
     assert set(item) == {
         "postId", "studentId", "author", "content", "imageBack", "imageFront", "timestamp", "isRemoved",
-        "isMoment", "locationTag", "reactionCount", "commentCount", "yourReaction",
+        "isMoment", "locationTag", "reactionCount", "commentCount", "commentsEnabled", "yourReaction",
     }
     assert item["author"] == {
         "studentId": a.id, "name": "Sara A.", "profilePhoto": "http://testserver/media/profile/sara.jpg",

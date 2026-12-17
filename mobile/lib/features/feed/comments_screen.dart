@@ -89,6 +89,7 @@ class _CommentsScreenState extends ConsumerState<CommentsScreen> {
               data: (data) => _Thread(
                 data: data,
                 now: widget.now,
+                open: widget.post.commentsEnabled,
                 onLoadMore: () => ref
                     .read(commentsControllerProvider(id).notifier)
                     .loadMore(),
@@ -104,49 +105,74 @@ class _CommentsScreenState extends ConsumerState<CommentsScreen> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const Key('comment-field'),
-                      controller: _text,
-                      enabled: !_sending,
-                      maxLength: kCommentMax,
-                      maxLines: 3,
-                      minLines: 1,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _send(),
-                      decoration: const InputDecoration(
-                        hintText: 'Add a comment',
-                        counterText: '',
-                        border: OutlineInputBorder(),
-                        isDense: true,
+          if (!widget.post.commentsEnabled)
+            SafeArea(
+              child: Padding(
+                key: const Key('comments-off'),
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.comments_disabled_outlined,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Comments are off for this post',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  _sending
-                      ? const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        )
-                      : IconButton(
-                          key: const Key('comment-send'),
-                          tooltip: 'Post comment',
-                          icon: const Icon(Icons.send),
-                          onPressed: _send,
+                  ],
+                ),
+              ),
+            )
+          else
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('comment-field'),
+                        controller: _text,
+                        enabled: !_sending,
+                        maxLength: kCommentMax,
+                        maxLines: 3,
+                        minLines: 1,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => _send(),
+                        decoration: const InputDecoration(
+                          hintText: 'Add a comment',
+                          counterText: '',
+                          border: OutlineInputBorder(),
+                          isDense: true,
                         ),
-                ],
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    _sending
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : IconButton(
+                            key: const Key('comment-send'),
+                            tooltip: 'Post comment',
+                            icon: const Icon(Icons.send),
+                            onPressed: _send,
+                          ),
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -154,11 +180,19 @@ class _CommentsScreenState extends ConsumerState<CommentsScreen> {
 }
 
 class _Thread extends StatelessWidget {
-  const _Thread({required this.data, required this.onLoadMore, this.now});
+  const _Thread({
+    required this.data,
+    required this.onLoadMore,
+    this.now,
+    this.open = true,
+  });
 
   final CommentsState data;
   final VoidCallback onLoadMore;
   final DateTime? now;
+
+  /// False when comments are turned off for the post (SCRUM-87).
+  final bool open;
 
   @override
   Widget build(BuildContext context) {
@@ -167,7 +201,9 @@ class _Thread extends StatelessWidget {
       return Center(
         key: const Key('comments-empty'),
         child: Text(
-          'No comments yet. Start the conversation.',
+          open
+              ? 'No comments yet. Start the conversation.'
+              : 'No comments on this post.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),

@@ -32,6 +32,7 @@ def create_post(
     imageFront: UploadFile = File(None, description="Front camera photo, only together with imageBack"),
     locationTagId: int | None = Form(None, description="Optional campus zone (tagId). Empty or 0 means no zone"),
     isMoment: bool = Form(False, description="true when posted from the IBA Moment prompt"),
+    commentsEnabled: bool = Form(True, description="false turns the comment thread off (reactions stay on)"),
     me: Student = Depends(get_current_user),
     db: Session = Depends(get_db),
     store: ImageStore = Depends(get_image_store),
@@ -52,6 +53,7 @@ def create_post(
         image_front=_read(imageFront),
         location_tag_id=locationTagId or None,  # the docs page sends 0 for an untouched field; ids start at 1
         is_moment=isMoment,
+        comments_enabled=commentsEnabled,
         now=now,
     )
     return svc.to_out(db, post, me, absolute_url_fn(request))

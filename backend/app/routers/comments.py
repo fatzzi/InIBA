@@ -40,7 +40,9 @@ def add_comment(
         raise HTTPException(400, "Comment can't be empty")
     if len(text) > COMMENT_MAX:
         raise HTTPException(400, f"Comment must be {COMMENT_MAX} characters or fewer")
-    get_post_or_404(db, post_id)
+    post = get_post_or_404(db, post_id)
+    if post.comments_enabled is False:
+        raise HTTPException(403, "Comments are turned off for this post")
     comment = Comment(post_id=post_id, author_id=me.id, text=text)
     db.add(comment)
     db.commit()

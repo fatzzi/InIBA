@@ -37,6 +37,7 @@ def create_post(
     image_front: bytes | None,
     location_tag_id: int | None,
     is_moment: bool,
+    comments_enabled: bool = True,
     now: datetime | None = None,
 ) -> Post:
     """Validate everything first, then write images, then the row, so a rejected post leaves no files."""
@@ -63,6 +64,7 @@ def create_post(
         content=text,
         location_tag_id=location_tag_id,
         is_moment=is_moment,
+        comments_enabled=comments_enabled,
         created_at=now,
         image_back=store.save(image_back, "posts", back_ext) if image_back and back_ext else None,
         image_front=store.save(image_front, "posts", front_ext) if image_front and front_ext else None,
@@ -118,6 +120,7 @@ def to_out_many(db: Session, posts: list[Post], viewer: Student, url: UrlFn = _i
                 location_tag=LocationTagOut(tag_id=tag.id, zone_name=tag.zone_name) if tag else None,
                 reaction_count=reactions.get(post.id, 0),
                 comment_count=comments.get(post.id, 0),
+                comments_enabled=post.comments_enabled is not False,
                 your_reaction=mine.get(post.id),
             )
         )
