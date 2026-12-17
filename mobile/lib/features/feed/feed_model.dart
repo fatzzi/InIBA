@@ -114,6 +114,7 @@ class Post {
     this.locationTag,
     this.reactionCount = 0,
     this.commentCount = 0,
+    this.commentsEnabled = true,
     this.yourReaction,
   });
 
@@ -127,6 +128,9 @@ class Post {
   final Zone? locationTag;
   final int reactionCount;
   final int commentCount;
+
+  /// False when the author turned comments off (SCRUM-87): the thread can be read but not added to.
+  final bool commentsEnabled;
 
   /// The caller's own reaction (one of [kReactionEmoji]'s keys), or null.
   final String? yourReaction;
@@ -149,6 +153,7 @@ class Post {
         : null,
     reactionCount: json['reactionCount'] as int? ?? 0,
     commentCount: json['commentCount'] as int? ?? 0,
+    commentsEnabled: json['commentsEnabled'] as bool? ?? true,
     yourReaction: json['yourReaction'] as String?,
   );
 

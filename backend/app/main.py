@@ -15,6 +15,9 @@ from app.routers import comments  # SCRUM-47
 from app.routers import reactions  # SCRUM-46
 from app.routers import reports  # SCRUM-50
 from app.routers import notifications  # SCRUM-82
+from app.routers import students  # SCRUM-27
+from app.routers import support  # SCRUM-81
+from app.routers import events  # SCRUM-85
 from app.scheduler import lifespan  # SCRUM-82: IBA Moment push checker
 
 _settings = get_settings()
@@ -36,6 +39,7 @@ app.include_router(auth.router)
 app.include_router(spotted.router)  # SCRUM-38: GET/PUT /spotted-at
 app.include_router(reports.router)  # SCRUM-50: POST /posts/{id}/report, /students/{id}/report
 app.include_router(profile.router)
+app.include_router(students.router)
 app.include_router(posts.router)
 app.include_router(reactions.router)  # SCRUM-46
 app.include_router(comments.router)  # SCRUM-47
@@ -45,6 +49,9 @@ app.include_router(highlights.router)
 app.include_router(locations.router)
 app.include_router(admin.router)  # SCRUM-53: /admin/reports, /admin/reports/{id}/decision, /admin/review
 app.include_router(notifications.router)  # SCRUM-82: POST/DELETE /notifications/device-token
+app.include_router(students.router)  # SCRUM-27: GET /students/search
+app.include_router(support.router)  # SCRUM-81: GET /support/faq, POST /feedback
+app.include_router(events.router)  # SCRUM-85: GET/POST /events, DELETE /events/{id}
 
 # Local image storage (see app/storage.py). A cloud store will serve its own URLs instead.
 MEDIA_ROOT.mkdir(parents=True, exist_ok=True)

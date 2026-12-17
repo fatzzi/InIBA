@@ -12,6 +12,12 @@ from app.models import Comment, LocationTag, Post, Reaction, Student
 NOW = datetime(2026, 11, 19, 9, 0, tzinfo=timezone.utc)
 
 
+@pytest.fixture(autouse=True)
+def _feed_unlocked(monkeypatch):
+    """These tests are about the feed's content; the lock (SCRUM-48) is covered in test_feed_lock.py."""
+    monkeypatch.setattr("app.services.feed.has_posted_today", lambda *a, **k: True)
+
+
 @pytest.fixture()
 def people(db_session):
     a = Student(email="sara.a@khi.iba.edu.pk", password_hash="x", name="Sara A.", is_verified=True,
@@ -61,7 +67,7 @@ def test_items_use_the_full_post_shape(login, people, db_session):
     item = login(b).get("/feed").json()["items"][0]
     assert set(item) == {
         "postId", "studentId", "author", "content", "imageBack", "imageFront", "timestamp", "isRemoved",
-        "isMoment", "locationTag", "reactionCount", "commentCount", "yourReaction",
+        "isMoment", "locationTag", "reactionCount", "commentCount", "commentsEnabled", "yourReaction",
     }
     assert item["author"] == {
         "studentId": a.id, "name": "Sara A.", "profilePhoto": "http://testserver/media/profile/sara.jpg",

@@ -220,4 +220,22 @@ void main() {
     expect(find.text("We couldn't send the email. Try again in a moment."), findsOneWidget);
     expect(find.byKey(const Key('resend-button')), findsOneWidget);
   });
+
+  // SCRUM-56 found this on the Android 8.0 emulator: six fixed 44-wide boxes need 312 px and
+  // overflowed a 320-wide phone (272 px inside the padding).
+  testWidgets('the six boxes fit a small 320-wide phone and stay 44 wide on bigger ones', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    tester.view.physicalSize = const Size(320, 640);
+    await pumpScreen(tester);
+    expect(tester.takeException(), isNull); // no "RenderFlex overflowed"
+    expect(find.byKey(const Key('otp-5')).hitTestable(), findsOneWidget);
+    expect(tester.getSize(find.byKey(const Key('otp-0'))).width, lessThan(44));
+
+    tester.view.physicalSize = const Size(412, 915);
+    await pumpScreen(tester);
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byKey(const Key('otp-0'))).width, 44);
+  });
 }

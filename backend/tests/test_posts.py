@@ -69,7 +69,7 @@ def test_text_post(login, people, media):
     body = res.json()
     assert set(body) == {
         "postId", "studentId", "author", "content", "imageBack", "imageFront", "timestamp", "isRemoved",
-        "isMoment", "locationTag", "reactionCount", "commentCount", "yourReaction",
+        "isMoment", "locationTag", "reactionCount", "commentCount", "commentsEnabled", "yourReaction",
     }
     assert body["content"] == "Anyone up for chai at the café?"  # trimmed
     assert body["imageBack"] is None and body["imageFront"] is None

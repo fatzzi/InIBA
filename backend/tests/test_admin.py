@@ -9,6 +9,12 @@ from app.models import Post, Report, Student
 from app.security import get_current_user, hash_password
 
 
+@pytest.fixture(autouse=True)
+def _feed_unlocked(monkeypatch):
+    """The feed lock (SCRUM-48) has its own tests; here the feed only shows what moderation hides."""
+    monkeypatch.setattr("app.services.feed.has_posted_today", lambda *a, **k: True)
+
+
 @pytest.fixture()
 def people(db_session):
     admin = Student(email="admin@khi.iba.edu.pk", password_hash="x", name="Admin", role="admin", is_verified=True)

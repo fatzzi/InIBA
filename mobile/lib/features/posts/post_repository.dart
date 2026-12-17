@@ -19,7 +19,14 @@ typedef PostImage = ({String filename, Uint8List bytes});
 
 /// What the composer sends to POST /posts (API doc 4.3).
 class NewPost {
-  const NewPost({this.content, this.imageBack, this.imageFront, this.locationTagId, this.isMoment = false});
+  const NewPost({
+    this.content,
+    this.imageBack,
+    this.imageFront,
+    this.locationTagId,
+    this.isMoment = false,
+    this.commentsEnabled = true,
+  });
 
   /// Caption, or the text of a text post. Required when there is no image.
   final String? content;
@@ -35,6 +42,9 @@ class NewPost {
 
   /// True when posted from the IBA Moment prompt.
   final bool isMoment;
+
+  /// False turns the comment thread off for this post (SCRUM-87). Reactions always stay on.
+  final bool commentsEnabled;
 
   bool get isTextPost => imageBack == null;
 }
@@ -93,6 +103,7 @@ class HttpPostRepository implements PostRepository {
         if (content != null && content.isNotEmpty) 'content': content,
         if (post.locationTagId != null) 'locationTagId': '${post.locationTagId}',
         if (post.isMoment) 'isMoment': 'true',
+        if (!post.commentsEnabled) 'commentsEnabled': 'false',
       },
       files: {
         if (post.imageBack != null) 'imageBack': (post.imageBack!.filename, post.imageBack!.bytes),

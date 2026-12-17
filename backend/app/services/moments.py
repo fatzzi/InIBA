@@ -82,6 +82,11 @@ def _posted_today(db: Session, student: Student, now: datetime, *, moments_only:
     return db.scalar(query.limit(1)) is not None
 
 
+def has_posted_today(db: Session, student: Student, now: datetime | None = None) -> bool:
+    """True once the student has published any post today (photo or text): this is what unlocks the feed."""
+    return _posted_today(db, student, now or datetime.now(timezone.utc), moments_only=False)
+
+
 def status(db: Session, student: Student, now: datetime) -> MomentStatus:
     window = window_for_today(db, student, now)
     closes_at = _as_utc(window.closes_at)

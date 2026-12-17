@@ -123,6 +123,21 @@ void main() {
       expect(results, [ComposerResult.posted]);
     });
 
+    testWidgets('comments are on by default and can be turned off (SCRUM-87)', (tester) async {
+      final (repo, _) = await openComposer(tester, const PostComposerScreen.text());
+
+      final toggle = find.byKey(const Key('composer-comments'));
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      await typeText(tester, 'No comments on this one');
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(find.text('Only reactions on this post'), findsOneWidget);
+      await tapPost(tester);
+
+      expect(repo.sent.single.commentsEnabled, isFalse);
+    });
+
     testWidgets('the zone is optional and tapping it again removes it', (tester) async {
       final (repo, _) = await openComposer(tester, const PostComposerScreen.text());
 
@@ -353,6 +368,14 @@ void main() {
       }
       expect(body, contains('Library grind'));
       expect(body, isNot(contains(' Library grind ')));
+    });
+
+    test('commentsEnabled=false is sent only when comments are turned off (SCRUM-87)', () async {
+      final (_, on) = await send(const NewPost(content: 'hi'));
+      expect(on, isNot(contains('name="commentsEnabled"')));
+      final (_, off) = await send(const NewPost(content: 'hi', commentsEnabled: false));
+      expect(off, contains('name="commentsEnabled"'));
+      expect(off, contains('false'));
     });
 
     test('text post sends only content', () async {

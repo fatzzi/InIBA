@@ -1,4 +1,7 @@
+import io
+import json
 import smtplib
+import urllib.error
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -25,7 +28,21 @@ SMTP_SETTINGS = SimpleNamespace(
     smtp_from_email="no-reply@test",
     smtp_use_tls=True,
     otp_expire_minutes=10,
+    brevo_api_key="",
+    email_from_name="InIBA",
 )
+
+BREVO_SETTINGS = SimpleNamespace(**{**vars(SMTP_SETTINGS), "brevo_api_key": "xkeysib-test", "smtp_host": ""})
+
+
+class _Ok:
+    status = 201
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
 
 
 def test_send_otp_email_uses_smtp():
@@ -36,6 +53,64 @@ def test_send_otp_email_uses_smtp():
     server.login.assert_called_once_with("user", "pw")
     server.send_message.assert_called_once()
     assert "123456" in server.send_message.call_args.args[0].get_content()
+
+
+def test_send_otp_email_uses_brevo_api_when_key_set():
+    with patch("app.otp.get_settings", return_value=BREVO_SETTINGS), patch(
+        "app.otp.urllib.request.urlopen", return_value=_Ok()
+    ) as urlopen:
+        send_otp_email("a@khi.iba.edu.pk", "123456")
+    request = urlopen.call_args.args[0]
+    assert request.full_url == "https://api.brevo.com/v3/smtp/email"
+    assert request.get_header("Api-key") == "xkeysib-test"
+    assert not request.get_header("User-agent").startswith("Python-urllib")
+    body = json.loads(request.data)
+    assert body["to"] == [{"email": "a@khi.iba.edu.pk"}]
+    assert body["sender"] == {"name": "InIBA", "email": "no-reply@test"}
+    assert "123456" in body["textContent"]
+    assert urlopen.call_args.kwargs["timeout"] < 10  # answer before the app gives up
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        urllib.error.HTTPError("https://api.brevo.com/v3/smtp/email", 401, "Unauthorized", {}, None),
+        urllib.error.URLError("no network"),
+        TimeoutError("slow"),
+    ],
+)
+def test_brevo_failure_returns_503_without_leaking_details(error):
+    with (
+        patch("app.otp.get_settings", return_value=BREVO_SETTINGS),
+        patch("app.otp.urllib.request.urlopen", side_effect=error),
+    ):
+        with pytest.raises(HTTPException) as err:
+            send_otp_email("a@khi.iba.edu.pk", "123456")
+    assert err.value.status_code == 503
+    assert "xkeysib" not in err.value.detail
+
+
+def test_brevo_key_with_stray_whitespace_is_trimmed():
+    settings = SimpleNamespace(**{**vars(BREVO_SETTINGS), "brevo_api_key": "  xkeysib-test\n"})
+    with patch("app.otp.get_settings", return_value=settings), patch(
+        "app.otp.urllib.request.urlopen", return_value=_Ok()
+    ) as urlopen:
+        send_otp_email("a@khi.iba.edu.pk", "123456")
+    assert urlopen.call_args.args[0].get_header("Api-key") == "xkeysib-test"
+
+
+def test_brevo_rejection_reason_is_logged_without_the_key(capsys):
+    reply = io.BytesIO(b'{"code":"unauthorized","message":"Key not found"}')
+    error = urllib.error.HTTPError("https://api.brevo.com/v3/smtp/email", 401, "Unauthorized", {}, reply)
+    with (
+        patch("app.otp.get_settings", return_value=BREVO_SETTINGS),
+        patch("app.otp.urllib.request.urlopen", side_effect=error),
+    ):
+        with pytest.raises(HTTPException):
+            send_otp_email("a@khi.iba.edu.pk", "123456")
+    out = capsys.readouterr().out
+    assert "HTTP 401 unauthorized: Key not found" in out
+    assert "xkeysib" not in out
 
 
 def test_send_otp_email_prints_when_no_smtp_host(capsys):

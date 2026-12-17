@@ -53,6 +53,7 @@ class PostComposerScreen extends ConsumerStatefulWidget {
 class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
   final _content = TextEditingController();
   int? _zone; // null = "No tag"
+  bool _commentsOn = true; // SCRUM-87
   bool _posting = false;
   ApiException? _error;
 
@@ -93,6 +94,7 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
               imageFront: widget.imageFront,
               locationTagId: _zone,
               isMoment: widget.isMoment,
+              commentsEnabled: _commentsOn,
             ),
           );
       // FR 19: the post is on the feed and on my profile/timeline straight away.
@@ -191,6 +193,15 @@ class _PostComposerScreenState extends ConsumerState<PostComposerScreen> {
                           ),
                       ],
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    key: const Key('composer-comments'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Allow comments'),
+                    subtitle: Text(_commentsOn ? 'Anyone can comment on this post' : 'Only reactions on this post'),
+                    value: _commentsOn,
+                    onChanged: _posting ? null : (on) => setState(() => _commentsOn = on),
                   ),
                   if (isText) ...[
                     const SizedBox(height: 14),
