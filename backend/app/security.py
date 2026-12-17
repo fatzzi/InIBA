@@ -1,3 +1,4 @@
+
 """Password hashing with bcrypt and JWT authentication / role dependencies (SCRUM-21/23)."""
 
 from datetime import datetime, timedelta, timezone
@@ -53,11 +54,22 @@ def create_access_token(
 def decode_access_token(token: str) -> dict:
     settings = get_settings()
     try:
-        return jwt.decode(token, settings.jwt_secret, algorithms=[JWT_ALGORITHM])
+        return jwt.decode(
+            token,
+            settings.jwt_secret,
+            algorithms=[JWT_ALGORITHM],
+            options={"require": ["exp", "sub"]},
+        )
     except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has expired")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has expired",
+        )
     except jwt.InvalidTokenError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication token")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication token",
+        )
 
 
 def get_current_user(
@@ -65,7 +77,10 @@ def get_current_user(
     db: Session = Depends(get_db),
 ) -> Student:
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authentication token")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing authentication token",
+        )
 
     payload = decode_access_token(credentials.credentials)
     sub = payload.get("sub")
@@ -80,9 +95,14 @@ def get_current_user(
     student = db.get(Student, student_id)
     if student is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+
     # SCRUM-70: a token issued before the student's last logout is no longer valid.
     if payload.get("ver", 0) != (student.token_version or 0):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session has ended. Please log in again")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has ended. Please log in again",
+        )
+
     if student.is_suspended:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is suspended")
 

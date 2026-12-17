@@ -1,5 +1,7 @@
 """SCRUM-19 acceptance: non-IBA domain 400, duplicate 409, bcrypt hash, pending account + OTP created."""
 
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy import select
 
 from app.models import OtpCode, Student
@@ -85,6 +87,10 @@ def test_duplicate_verified_email_conflict(client, db_session):
 
 def test_pending_account_is_replaced_not_duplicated(client, db_session):
     register(client)
+    row = db_session.scalar(select(OtpCode))
+    row.created_at = datetime.now(timezone.utc) - timedelta(seconds=120)  # past the 60s cooldown, no sleep
+    db_session.commit()
+
     res = register(client, password="NewPass123", confirmPassword="NewPass123", name="New Name")
     assert res.status_code == 201
 

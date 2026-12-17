@@ -126,10 +126,12 @@ def test_real_jwt_dependency(client, people):
     """The JWT dependency (app.security) accepts a signed token and rejects bad ones."""
     a, _ = people
     secret = get_settings().jwt_secret
-    good = jwt.encode({"sub": str(a.id)}, secret, algorithm="HS256")
+    good = jwt.encode({"sub": str(a.id), "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
+                      secret, algorithm="HS256")
     expired = jwt.encode({"sub": str(a.id), "exp": datetime.now(timezone.utc) - timedelta(minutes=1)},
                          secret, algorithm="HS256")
-    forged = jwt.encode({"sub": str(a.id)}, "wrong-secret", algorithm="HS256")
+    forged = jwt.encode({"sub": str(a.id), "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
+                        "wrong-secret", algorithm="HS256")
     assert client.get(f"/profile/{a.id}", headers={"Authorization": f"Bearer {good}"}).status_code == 200
     for token in (expired, forged, "garbage"):
         assert client.get(f"/profile/{a.id}", headers={"Authorization": f"Bearer {token}"}).status_code == 401
@@ -139,7 +141,8 @@ def test_suspended_student_is_403(client, people, db_session):
     a, _ = people
     a.is_suspended = True
     db_session.commit()
-    token = jwt.encode({"sub": str(a.id)}, get_settings().jwt_secret, algorithm="HS256")
+    token = jwt.encode({"sub": str(a.id), "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
+                       get_settings().jwt_secret, algorithm="HS256")
     assert client.get(f"/profile/{a.id}", headers={"Authorization": f"Bearer {token}"}).status_code == 403
 
 
