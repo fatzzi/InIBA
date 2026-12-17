@@ -8,6 +8,8 @@ from app.config import get_settings
 from app.routers import admin  # SCRUM-53
 from app.db import get_db
 from app.errors import install_error_handlers
+from app.routers import auth, feed, highlights, moments, posts, profile, notifications 
+
 from app.routers import auth, feed, highlights, locations, moments, posts, profile
 from app.storage import MEDIA_ROOT, MEDIA_URL
 from app.routers import spotted  # SCRUM-38
@@ -45,6 +47,7 @@ app.include_router(reactions.router)  # SCRUM-46
 app.include_router(comments.router)  # SCRUM-47
 app.include_router(feed.router)
 app.include_router(moments.router)
+app.include_router(notifications.router)
 app.include_router(highlights.router)
 app.include_router(locations.router)
 app.include_router(admin.router)  # SCRUM-53: /admin/reports, /admin/reports/{id}/decision, /admin/review
