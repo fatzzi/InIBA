@@ -5,10 +5,10 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Post, Society, Student
+from app.models import LocationTag, Post, Society, Student
 from app.services.auto_tags import compute_auto_tags
 from app.pagination import DEFAULT_LIMIT, paginate
 from app.storage import ImageStore, get_image_store, validate_profile_photo
@@ -27,6 +27,8 @@ CAMPUS_TZ = ZoneInfo("Asia/Karachi")
 EXCERPT_LEN = 60
 TIMELINE_DEFAULT_DAYS = 14
 TIMELINE_MAX_DAYS = 31
+FREQUENT_DAYS = 30
+FREQUENT_TOP = 3
 
 UrlFn = Callable[[str | None], str | None]
 
@@ -68,6 +70,23 @@ def compute_streak(db: Session, student_id: int, now: datetime | None = None) ->
     return streak_from_days((_local_day(ts) for ts in stamps), _local_day(now))
 
 
+def frequently_found(db: Session, student_id: int, now: datetime | None = None) -> list[str]:
+    """SCRUM-88: the zones a student posted from most in the last 30 days, top 3.
+
+    Ties go to the zone posted from most recently, then by name, so the order is stable.
+    """
+    now = now or datetime.now(timezone.utc)
+    since = now - timedelta(days=FREQUENT_DAYS)
+    rows = db.execute(
+        select(LocationTag.zone_name, func.count(Post.id), func.max(Post.created_at))
+        .join(Post, Post.location_tag_id == LocationTag.id)
+        .where(Post.author_id == student_id, Post.is_removed.is_(False), Post.created_at >= since)
+        .group_by(LocationTag.id, LocationTag.zone_name)
+    ).all()
+    rows.sort(key=lambda r: (-r[1], -_as_utc(r[2]).timestamp(), r[0]))
+    return [name for name, _, _ in rows[:FREQUENT_TOP]]
+
+
 def get_student_or_404(db: Session, student_id: int) -> Student:
     student = db.get(Student, student_id)
     if student is None or not student.is_verified:
@@ -89,6 +108,7 @@ def build_profile(db: Session, student: Student, url: UrlFn = _identity) -> Prof
         streak=streak,
         tags=list(student.tags or []),
         auto_tags=compute_auto_tags(db, student.id, streak),
+        frequently_found=frequently_found(db, student.id),
     )
 
 

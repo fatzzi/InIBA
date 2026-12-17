@@ -272,6 +272,23 @@ class _Header extends StatelessWidget {
             for (final t in profile.autoTags) Pill(key: Key('auto-tag-$t'), label: '✨ $t'),
           ],
         ),
+        if (profile.frequentlyFound.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Row(
+            key: const Key('frequently-found'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.place_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Frequently found: ${profile.frequentlyFound.join(', ')}',
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
+        ],
         if (isOwn) ...[
           const SizedBox(height: 8),
           SpottedAtLine(onOpen: () => context.push('/spotted')), // SCRUM-38

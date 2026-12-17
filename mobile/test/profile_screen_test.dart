@@ -66,6 +66,12 @@ void main() {
     expect(find.widgetWithText(Pill, '#nightowl'), findsOneWidget);
   });
 
+  testWidgets('"Frequently found" lists the top zones (SCRUM-88)', (tester) async {
+    await pumpProfile(tester);
+    expect(find.byKey(const Key('frequently-found')), findsOneWidget);
+    expect(find.text('Frequently found: Library, CED, AMAN Tower'), findsOneWidget);
+  });
+
   testWidgets('passing your own id still counts as your profile', (tester) async {
     await pumpProfile(tester, studentId: me);
     expect(find.text('Edit profile'), findsOneWidget);
@@ -196,6 +202,8 @@ void main() {
 
   testWidgets('tapping a post opens it in full (SCRUM-80)', (tester) async {
     await pumpProfile(tester);
+    await tester.ensureVisible(find.byKey(const Key('post-1045')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('post-1045')));
     await tester.pumpAndSettle();
     expect(find.text('Post'), findsOneWidget); // the full post view's app bar
