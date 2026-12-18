@@ -15,6 +15,15 @@ The app is a Flutter client (`mobile/`) talking to a FastAPI backend (`backend/`
 - **Help & FAQ and feedback:** both in Settings.
 - **Moderation:** post and profile photos are screened automatically for explicit or violent content. Students report posts and profiles, and admins decide on reports and manage campus events on a web review page.
 
+## Download the app
+
+To install the app, you need an Android phone (Android 8.0+) or an Android emulator.
+
+1. Open [Releases](https://github.com/fatzzi/InIBA/releases) and download the `.apk` file from the latest release.
+2. Open the file on your phone, or drag it onto the running emulator, and allow the install when Android asks.
+
+The release APK uses the hosted API, so you don't need to run the backend yourself. To build the app from source instead, see the sections below.
+
 ## Repo layout
 
 | Path | What |
