@@ -28,11 +28,11 @@ Version 1.1 (October 2026) was written before the app was built. Version 1.2 rec
 | New: `DELETE /notifications/device-token` stops pushes to one phone. | 7.2 |
 | Every protected endpoint returns 403 for a suspended account, not only login. | 1.3 |
 | Request validation errors are 400 (not FastAPI's default 422), always in the standard error body. | 1.3 |
-| New status codes: 502 when an image upload to storage fails, 503 when the verification email cannot be sent. | 1.3 |
+| New status codes: 502 when an image upload to storage fails, 503 when the verification email cannot be sent or an image cannot be checked. | 1.3 |
 | Profile photos are limited to 5 MB (post images stay at 10 MB). Report reasons are limited to 200 characters. | 3.3, 3.9, 5.5 |
 | `GET /students/search` matches part of a name **or** a batch. | 3.1 |
 | Unknown society names in `PATCH /profile/{id}` are rejected with 400. | 3.3 |
-| Not built: the automated image filter (the 422 response). See "Not in the shipped app". | 1.5 |
+| The automated image filter is built (SCRUM-49), but works differently from version 1.1: a post photo or profile photo flagged as explicit or violent is refused with **400** (not 422) before anything is stored, and **503** is returned if the check cannot run. | 1.3, 3.3, 4.3 |
 | New: Help & FAQ (`GET /support/faq`) and feedback (`POST /feedback`) from Settings (SCRUM-81). | 8 |
 | New: campus calendar. `GET /events` lists upcoming events; admins add and delete them with `POST /events` and `DELETE /events/{eventId}`, on the review page (SCRUM-85). | 9, 6.3 |
 | New: campus heat map. `GET /locations/activity` returns today's post count for every campus zone (SCRUM-86). | 4.9 |
@@ -85,7 +85,7 @@ Every non-2xx response uses the same body:
 | 410 | Daily IBA Moment window is not open (not opened yet, or closed) |
 | 429 | Too many OTP attempts, or a new code requested within 60 seconds |
 | 502 | The image could not be uploaded to storage; try again |
-| 503 | The verification email could not be sent; try again |
+| 503 | The verification email could not be sent, or an uploaded image could not be checked by the image filter; try again |
 
 ### 1.4 Endpoint Summary
 
@@ -136,7 +136,6 @@ These were in version 1.1 but are not on `main` at the time of writing. If they 
 
 | Item | Status |
 |---|---|
-| Automated image filter (POST /posts returning 422 for a rejected image) | Not built; SCRUM-49 is in progress. Moderation is manual: Report Post / Report Student and the admin review (section 6). |
 | Reaction alert notifications | Not built. The only push is the daily IBA Moment prompt (section 7). |
 
 ## 2. Authentication
@@ -381,11 +380,12 @@ Without a photo, plain JSON is accepted. With a photo, send `multipart/form-data
 **Responses**
 
 - **200** Updated profile (same fields as 3.2 without `posts`; the client shows it immediately)
-- **400** Invalid image (size, ratio, type, over 5 MB), bio too long, too many or too long tags, or unknown society
+- **400** Invalid image (size, ratio, type, over 5 MB), a photo blocked by the image filter ("Profile photo was blocked because it may contain inappropriate content"), bio too long, too many or too long tags, or unknown society
 - **401** Missing, expired or invalid token
 - **403** Caller is not the profile owner
 - **404** Student not found
 - **502** The photo could not be uploaded to storage
+- **503** The image filter could not check the photo; try again
 
 ### 3.4 GET /profile/{id}/timeline
 
@@ -612,11 +612,12 @@ Create a post. Publishes a photo post (front camera and back camera photos from 
 **Responses**
 
 - **201** Post published (same shape as a feed item; a new post starts with zero reactions and comments)
-- **400** No content or image, `imageFront` without `imageBack`, caption over 300 chars, unknown `locationTagId`, file too large / wrong type, or the body is JSON instead of multipart
+- **400** No content or image, `imageFront` without `imageBack`, caption over 300 chars, unknown `locationTagId`, file too large / wrong type, a photo blocked by the image filter (for example "imageBack was blocked because it may contain inappropriate content"), or the body is JSON instead of multipart
 - **401** Missing, expired or invalid token
 - **409** An IBA Moment was already posted today
 - **410** The IBA Moment window is not open (not opened yet, or closed for today)
 - **502** An image could not be uploaded to storage
+- **503** The image filter could not check a photo; try again
 
 ### 4.4 GET /posts/{postId}
 

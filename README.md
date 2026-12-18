@@ -13,7 +13,7 @@ The app is a Flutter client (`mobile/`) talking to a FastAPI backend (`backend/`
 - **Search:** find students by name or batch.
 - **Campus calendar:** upcoming events, filterable by society.
 - **Help & FAQ and feedback:** both in Settings.
-- **Moderation:** students report posts and profiles. Admins decide on reports and manage campus events on a web review page.
+- **Moderation:** post and profile photos are screened automatically for explicit or violent content. Students report posts and profiles, and admins decide on reports and manage campus events on a web review page.
 
 ## Repo layout
 
