@@ -1,110 +1,172 @@
 # InIBA
 
-An IBA-exclusive, BeReal-inspired mobile app that gives verified students one place for low-pressure social content and structured campus updates.
+An IBA-exclusive, BeReal-inspired mobile app that gives verified students one place for low-pressure social content and campus updates.
 
-> Status: Sprint 0 (project setup). Repo, backend skeleton, database schema and environment are in place; feature work starts in Sprint 1.
+The app is a Flutter client (`mobile/`) talking to a FastAPI backend (`backend/`) over a JSON REST API. The public backend runs on Render with a Supabase PostgreSQL database and Supabase Storage for photos.
 
-## Core Features
+## Features
 
-- **Login / Authentication**: sign up with an `@khi.iba.edu.pk` email, OTP email verification, login/logout via JWT
-- **Search & Filter**: look up students by name/batch; filter the feed by campus, batch, department, or society
-- **User Profile**: view and edit profile photo, mood sticker, bio, badges, and streak
-- **Content Creation**: daily "IBA Moment" dual-camera photo post (BeReal-style, on a randomly-timed push notification with a 2-minute window) or a short text post, with optional location tagging, reactions/comments, and reporting
-
-## Milestones
-
-Dates come from the course project guidelines. Work is tracked in Jira (project SCRUM); each milestone below maps to a sprint.
-
-| # | Milestone | Dates | Goal |
-|---|---|---|---|
-| 0 | **Sprint Zero** | 30 Oct – **8 Nov** | Set up Jira, Git, database and environment. Wireframes complete. |
-| 1 | **Sprint 1** | 9 – **19 Nov** | Working sign up / OTP / login, feed, student search and profile basics, ready for the interim review. |
-| - | **Interim project review** | **19 Nov** | Demo what Sprint 1 delivered. |
-| 2 | **Sprint 2** | 20 Nov – **3 Dec** | IBA Moment (dual camera, countdown, push), feed filters, reactions, reporting and admin review. |
-| 3 | **Sprint 3** | 4 – **10 Dec** | Comments, highlights, polish, bug bash and demo preparation. |
-| - | **Final presentation and demo** | **8 / 10 Dec** | Working demo of all four core features. |
-| - | **Final submission** | **20 Dec** | Backlog, 2+ complete sprints, wireframes, specs, ERD, architecture, API doc and all code. |
-
-### Milestone 0: Sprint Zero (due 8 Nov)
-- [x] Jira project, product backlog and estimates
-- [x] Git repository, branching rules, PR template and CI
-- [x] Backend skeleton, database schema and migration, seed script
-- [x] ERD and environment guide
-- [x] Wireframes drafted in Figma (40 screens)
-- [ ] Wireframes exported to PDF for submission
-- [ ] Sprint 1 created in Jira with dates and stories (not started)
-- [ ] Jira board shared with the instructor and TA
-- [ ] All four teammates have cloned the repo and run the backend locally
-
-### Milestone 1: Sprint 1 (9 to 19 Nov)
-- [ ] Sign up with `@khi.iba.edu.pk` email and OTP verification (API and screens)
-- [ ] Log in, log out, and JWT session check on app launch
-- [ ] Shared JWT/ownership checks available to every endpoint
-- [ ] Main feed and posts API with the feed screen
-- [ ] Student search (API and screen)
-- [ ] Profile view (API and screen)
-- [ ] Backend deployed and reachable over HTTPS
-
-### Milestone 2: Sprint 2 (20 Nov to 3 Dec)
-- [ ] Daily IBA Moment scheduler and push notification
-- [ ] Dual-camera capture flow with the 2-minute countdown
-- [ ] Post composer with caption, campus-zone tag and text posts
-- [ ] Combinable feed filters (zone, department, society, batch) with empty states
-- [ ] Edit profile with 1:1 photo crop, timeline
-- [ ] Emoji reactions
-- [ ] NSFW image screening, post reporting, admin review queue and decision
-
-### Milestone 3: Sprint 3 (4 to 10 Dec)
-- [ ] Comments, highlights, streak and tags
-- [ ] Test cases executed, security review and bug bash
-- [ ] Demo build and rehearsal
-
-### Final submission (20 Dec)
-- [ ] Product backlog and 2+ completed sprints in Jira
-- [ ] Wireframes, specifications, ERD, architecture document, API doc
-- [ ] All backend and frontend code
+- **Sign up and log in:** `@khi.iba.edu.pk` email only, a 6-digit OTP by email, JWT sessions, log out on every device.
+- **IBA Moment:** each student gets one random 2-minute window a day, announced by a push notification. They take a front and a back photo inside the countdown, add a caption and an optional campus zone, and post. Text posts work at any time.
+- **Feed:** newest first, locked until you have posted something today. It can be filtered by zone, department, society and batch, and has emoji reactions, comments (which the author can turn off), reports and a campus heat map.
+- **Profiles:** photo, bio, mood sticker, societies, your own tags plus automatic tags, streak, a daily timeline, "Frequently found" zones and "Spotted at".
+- **Search:** find students by name or batch.
+- **Campus calendar:** upcoming events, filterable by society.
+- **Help & FAQ and feedback:** both in Settings.
+- **Moderation:** post and profile photos are screened automatically for explicit or violent content. Students report posts and profiles, and admins decide on reports and manage campus events on a web review page.
 
 ## Repo layout
 
 | Path | What |
 |---|---|
-| `mobile/` | Flutter app (Android 8.0+, iOS 13+) |
-| `backend/` | FastAPI + SQLAlchemy + Alembic API |
-| `docs/` | Proposal, use-case view, class model, ERD, API doc, test strategy, wireframes |
-| `docker-compose.yml` | Local PostgreSQL |
-| `.github/` | CI workflow and pull request template |
+| `mobile/` | Flutter app (Android 8.0+, iOS 15+) |
+| `backend/` | FastAPI + SQLAlchemy 2.0 + Alembic API, with its tests in `backend/tests/` |
+| `docs/` | API doc, use-case view, ERD, class model, test strategy, environment guide, wireframes |
+| `docker-compose.yml` | Optional local PostgreSQL |
+| `render.yaml` | Render blueprint for the hosted API |
+| `.github/` | CI workflow, PR template and branch rules |
 
-## Quick start
+## Prerequisites
 
-```bash
-docker compose up -d db
-cd backend && python -m venv .venv && .venv\Scripts\activate
-pip install -r requirements.txt && cp .env.example .env
-alembic upgrade head && uvicorn app.main:app --reload     # http://localhost:8000/health
-cd ../mobile && flutter pub get && flutter run
+| Tool | Version | Needed for |
+|---|---|---|
+| Git | any | cloning |
+| Python | 3.12 | the backend |
+| Flutter | 3.47.5, stable channel (Dart 3.13), the version CI uses | the app |
+| Android Studio with an emulator, or an Android phone | Android 8.0+ | running the app on Android |
+| Xcode on a Mac | iOS 15+ | running the app on iPhone (optional) |
+| Docker Desktop | any | only if you want PostgreSQL locally (optional) |
+
+Check Flutter with `flutter doctor`.
+
+The commands below are for PowerShell on Windows. On macOS or Linux, use `source .venv/bin/activate` instead of `.venv\Scripts\activate`, `cp` instead of `copy`, and `export NAME=value` instead of `$env:NAME = "value"`.
+
+## 1. Run the backend
+
+From the repo root:
+
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
 ```
 
-Full steps and hosting notes: [`docs/environment.md`](docs/environment.md). Branching and PR rules: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Edit `backend/.env`:
+
+- **`JWT_SECRET`:** set it to a long random value. Generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+- **`DATABASE_URL`:** choose a database.
+  - **SQLite (simplest):** delete or comment out the `DATABASE_URL` line. The backend then uses a local file, `backend/iniba_dev.db`.
+  - **PostgreSQL:** keep the line as it is and start the database from the repo root with `docker compose up -d db`.
+- **Email and push:** leave `BREVO_API_KEY`, `SMTP_HOST` and `FIREBASE_CREDENTIALS` empty for local work. OTP codes and push messages are then printed in the backend's terminal instead of being sent.
+
+Create the tables, add sample data and start the server:
+
+```powershell
+alembic upgrade head
+$env:SEED_PASSWORD = "choose-a-dev-password"
+python -m scripts.seed
+uvicorn app.main:app --reload
+```
+
+- http://localhost:8000/health returns `{"status":"ok"}`.
+- http://localhost:8000/docs is the interactive API reference, generated from the code.
+- http://localhost:8000/admin/review is the admin page for reports and campus events. Log in as `admin@khi.iba.edu.pk`.
+
+The seed adds the campus zones and societies. Because `SEED_PASSWORD` is set, it also adds an admin and 8 sample students with posts (for example `sara.a@khi.iba.edu.pk`). Every sample account logs in with `SEED_PASSWORD`. Running the seed again adds nothing new.
+
+To use the app from a real phone on the same Wi-Fi, start the server with `uvicorn app.main:app --reload --host 0.0.0.0`. Then use your PC's local IP address in `API_BASE_URL` (next section).
+
+## 2. Run the app
+
+In a second terminal:
+
+```powershell
+cd mobile
+flutter pub get
+flutter run
+```
+
+`flutter run` asks which device to use when more than one is connected (add `-d <device>` to skip the question).
+
+Where the app finds the backend:
+
+| Running on | Command |
+|---|---|
+| Android emulator, local backend | `flutter run`. The default address, `http://10.0.2.2:8000`, is your PC as seen from the emulator. |
+| Chrome or Windows desktop, local backend | `flutter run --dart-define=API_BASE_URL=http://localhost:8000` |
+| Real phone, local backend | `flutter run --dart-define=API_BASE_URL=http://<your PC's IP>:8000` |
+| Any device, hosted backend | `flutter run --dart-define=API_BASE_URL=https://iniba-api.onrender.com` |
+| No backend at all | `flutter run --dart-define=FAKE_DATA=true` uses built-in sample data |
+
+When you sign up against a local backend, the OTP is printed in the backend's terminal. You can also log in straight away with a seeded account.
+
+## 3. Build a release
+
+Android APK, pointing at the hosted backend:
+
+```powershell
+cd mobile
+flutter build apk --release --dart-define=API_BASE_URL=https://iniba-api.onrender.com
+```
+
+The file is written to `mobile/build/app/outputs/flutter-apk/app-release.apk`. To include push notifications, add `--dart-define-from-file=firebase.json` (see [`docs/environment.md`](docs/environment.md), "IBA Moment push notifications").
+
+On a Mac, `flutter build ios --release --dart-define=API_BASE_URL=https://iniba-api.onrender.com` builds the iOS app. To install it on a phone, open `mobile/ios/Runner.xcworkspace` in Xcode and sign it with your team.
+
+The backend has no build step: it runs from source. For hosting, `backend/Dockerfile` builds an image that runs the migrations, seeds the zones and societies, and starts the API. `render.yaml` deploys that image on Render. The deployment steps and environment variables are in [`docs/environment.md`](docs/environment.md).
+
+## 4. Run the tests
+
+Backend (uses an in-memory SQLite database, so no database setup is needed):
+
+```powershell
+cd backend
+.venv\Scripts\activate
+pytest -q
+```
+
+App (unit and widget tests with fake data, then the static checks CI runs):
+
+```powershell
+cd mobile
+flutter test
+flutter analyze --no-fatal-infos
+```
+
+The end-to-end tests run the real app against a real test backend on an emulator or phone. Steps: [`docs/e2e-tests.md`](docs/e2e-tests.md).
+
+CI (`.github/workflows/ci.yml`) runs the backend tests, the Alembic migrations, `flutter analyze` and `flutter test` on every pull request.
 
 ## Documentation
 
-- [`docs/use-case-view.pdf`](docs/use-case-view.pdf): actors, use-case diagram, descriptions, class diagram
-- [`docs/erd.md`](docs/erd.md): entity relationship diagram (matches the Alembic migration)
-- [`docs/api-doc.pdf`](docs/api-doc.pdf): REST API reference
-- [`docs/test-strategy.pdf`](docs/test-strategy.pdf): test approach, environments, risks
-- [`docs/class-model.md`](docs/class-model.md), [`docs/tech-stack.md`](docs/tech-stack.md), [`docs/project-proposal.docx`](docs/project-proposal.docx)
-- [`docs/wireframes/`](docs/wireframes/): wireframes (PDF added for the Sprint 0 submission)
+- [`docs/api-doc.pdf`](docs/api-doc.pdf) ([source](docs/api-doc.md)): REST API reference, matching the backend on `main`.
+- [`docs/use-case-view.pdf`](docs/use-case-view.pdf): actors, use-case diagram and descriptions, class diagram.
+- [`docs/erd.md`](docs/erd.md): entity relationship diagram, matching the Alembic migrations.
+- [`docs/test-strategy.pdf`](docs/test-strategy.pdf): test approach, environments and risks.
+- [`docs/environment.md`](docs/environment.md): full setup, hosting, push notifications.
+- [`docs/e2e-tests.md`](docs/e2e-tests.md): end-to-end tests.
+- [`docs/class-model.md`](docs/class-model.md), [`docs/tech-stack.md`](docs/tech-stack.md), [`docs/project-proposal.docx`](docs/project-proposal.docx).
+- [`docs/wireframes/`](docs/wireframes/): wireframes.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): branches, pull requests and review rules.
 
 ## Tech stack
 
 | Layer | Choice |
 |---|---|
-| Platform | Flutter (single codebase for iOS + Android) |
-| State management | Riverpod |
-| Backend | Python, FastAPI |
-| ORM / migrations | SQLAlchemy 2.0, Alembic |
-| Auth | bcrypt for password hashing, PyJWT for tokens, IBA email domain restriction + OTP |
-| Database | PostgreSQL (Supabase / Railway free tier); SQLite for tests |
+| App | Flutter (one codebase for Android and iOS), Riverpod, go_router |
+| Backend | Python 3.12, FastAPI |
+| Database | PostgreSQL (Supabase) when hosted; SQLite for local work and tests |
+| ORM and migrations | SQLAlchemy 2.0, Alembic |
+| Auth | bcrypt password hashing, JWT (PyJWT), IBA email domain check and OTP |
+| Photos | Supabase Storage when hosted; `backend/media/` locally |
+| Email and push | Brevo for OTP email, Firebase Cloud Messaging for the IBA Moment push |
+| Hosting and CI | Render (Docker), GitHub Actions |
+
+## Project management
+
+Work is tracked in Jira (project SCRUM), one story per branch and pull request. The course milestones were Sprint Zero (due 8 Nov), Sprint 1 and the interim review (19 Nov), Sprints 2 to 5, the final presentation and demo, and the final submission (20 Dec).
 
 ## Team
 
