@@ -130,14 +130,6 @@ Every non-2xx response uses the same body:
 | DELETE | /events/{eventId} | Delete a campus event | JWT (admin) |
 | GET | /health | Server and database health check | Public |
 
-### 1.5 Not in the shipped app
-
-These were in version 1.1 but are not on `main` at the time of writing. If they ship before the final submission, this section is updated.
-
-| Item | Status |
-|---|---|
-| Reaction alert notifications | Not built. The only push is the daily IBA Moment prompt (section 7). |
-
 ## 2. Authentication
 
 Registration, OTP email verification, login and logout.
